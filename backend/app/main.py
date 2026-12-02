@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import AUTH_ROUTER, current_user, finalize_response
-from .routers import assets, catalog, locations, products, projects, stock, system, works
+from .routers import assistant, assets, catalog, locations, products, projects, stock, system, works
 
 app = FastAPI(
     title="Inventario Industrial API",
@@ -38,5 +38,5 @@ app.middleware("http")(finalize_response)
 app.include_router(AUTH_ROUTER)
 app.include_router(system.public_router)
 # Todas las rutas de negocio exigen sesión; los permisos por rol se declaran en cada endpoint.
-for module in (system, catalog, products, assets, locations, stock, projects, works):
+for module in (system, catalog, products, assets, locations, stock, projects, works, assistant):
     app.include_router(module.router, dependencies=[Depends(current_user)])

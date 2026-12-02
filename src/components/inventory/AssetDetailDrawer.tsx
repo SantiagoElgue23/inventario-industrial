@@ -89,9 +89,16 @@ export default function AssetDetailDrawer({
         <div className="flex justify-end">
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={20} /></button>
         </div>
-        <h2 className="mt-5 text-2xl font-bold">{title}</h2>
-        <p className="mt-1 font-mono text-sm text-blue-700 dark:text-blue-300">{activo.asset_code}</p>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{[activo.product_brand || activo.manufacturer_brand, activo.product_model].filter(Boolean).join(' · ') || 'Sin modelo asociado'}</p>
+        <div className="mt-3 flex items-center gap-5">
+          {activo.product_image_url && (
+            <img src={activo.product_image_url} alt={title} className="h-28 w-28 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 object-cover" />
+          )}
+          <div className="min-w-0">
+            <h2 className="text-2xl font-bold">{title}</h2>
+            <p className="mt-1 font-mono text-sm text-blue-700 dark:text-blue-300">{activo.asset_code}</p>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{[activo.product_brand || activo.manufacturer_brand, activo.product_model].filter(Boolean).join(' · ') || 'Sin modelo asociado'}</p>
+          </div>
+        </div>
 
         <div className="mt-6 flex flex-wrap gap-2">
           <button onClick={() => onEdit(activo)} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 dark:bg-blue-600 px-3 py-2 text-sm font-semibold text-white"><Pencil size={15} />Editar unidad</button>
@@ -113,6 +120,29 @@ export default function AssetDetailDrawer({
             ].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><span className="text-slate-500 dark:text-slate-400">{label}</span><span className="max-w-[65%] text-right font-medium">{value}</span></div>)}
           </div>
         </section>
+
+        {activo.location_history.length > 0 && (
+          <section className="mt-7">
+            <h3 className="font-bold">Historial de ubicación</h3>
+            <ol className="mt-3 space-y-3 border-l border-slate-200 dark:border-slate-700 pl-4">
+              {activo.location_history.map((cambio, indice) => (
+                <li key={indice} className="relative text-sm">
+                  <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-900 bg-blue-600 dark:bg-blue-500" />
+                  <p className="font-medium">
+                    {cambio.from_location ? `${cambio.from_location} → ` : ''}{cambio.to_location ?? 'Sin ubicación'}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {[
+                      new Date(cambio.created_at).toLocaleString('es-PY', { dateStyle: 'short', timeStyle: 'short' }),
+                      cambio.created_by,
+                      cambio.note,
+                    ].filter(Boolean).join(' · ')}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
 
         <section className="mt-7">
           <div className="flex items-center justify-between gap-3">

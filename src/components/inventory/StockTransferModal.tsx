@@ -7,6 +7,7 @@ import type {
   Ubicacion,
 } from '../../types/inventory';
 import { obtenerExistenciasProducto } from '../../services/inventoryService';
+import LocationPicker from '../LocationPicker';
 
 import { useLoadEffect } from '../../hooks/useLoadEffect';
 type Props = {
@@ -65,11 +66,15 @@ export default function StockTransferModal({ articulo, ubicaciones, onClose, onS
     return balances.find((balance) => balance.location_id === key);
   }, [balances, destinationId]);
 
-  const sameLocation = Boolean(sourceId && destinationId && sourceId === destinationId);
-  const sourceVerified = sourceBalance?.verified === true;
-  const destinationVerified = destinationBalance?.verified === true;
-  const sourceQuantity = sourceVerified ? Number(sourceBalance?.quantity ?? 0) : 0;
-  const destinationQuantity = destinationVerified ? Number(destinationBalance?.quantity ?? 0) : 0;
+  const quantityAt = (value: string) => {
+    const row = balances.find((balance) => balance.location_id === locationKey(value));
+    return row && Number(row.quantity) !== 0 ? `${formatQuantity(row.quantity)} uds.` : null;
+  };
+
+  const sameLocation =Boolean(sourceId && destinationId && sourceId === destinationId);
+  // Una ubicación sin saldo registrado tiene 0 unidades.
+  const sourceQuantity = Number(sourceBalance?.quantity ?? 0);
+  const destinationQuantity = Number(destinationBalance?.quantity ?? 0);
   const numericQuantity = quantity.trim() === '' ? null : Number(quantity);
   const quantityValid = numericQuantity !== null && Number.isFinite(numericQuantity) && numericQuantity > 0;
   const exceedsSource = quantityValid && numericQuantity !== null && numericQuantity > sourceQuantity;
@@ -78,8 +83,6 @@ export default function StockTransferModal({ articulo, ubicaciones, onClose, onS
     !loadingBalances &&
     Boolean(sourceId && destinationId) &&
     !sameLocation &&
-    sourceVerified &&
-    destinationVerified &&
     quantityValid &&
     !exceedsSource &&
     !saving;
@@ -98,14 +101,6 @@ export default function StockTransferModal({ articulo, ubicaciones, onClose, onS
     }
     if (sameLocation) {
       setError('El origen y el destino deben ser diferentes.');
-      return;
-    }
-    if (!sourceVerified) {
-      setError('El origen todavía no tiene un conteo físico inicial verificado.');
-      return;
-    }
-    if (!destinationVerified) {
-      setError('El destino todavía no tiene un conteo físico inicial verificado. Registrá primero su conteo, aunque sea 0.');
       return;
     }
     if (!quantityValid || numericQuantity === null) {
@@ -149,8 +144,7 @@ export default function StockTransferModal({ articulo, ubicaciones, onClose, onS
       >
         <header className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">Gestión de existencias</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">Trasladar existencias</h2>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Trasladar existencias</h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{title}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -168,53 +162,41 @@ export default function StockTransferModal({ articulo, ubicaciones, onClose, onS
         ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">Origen</span>
-            <select
-              required
+          <div className="space-y-1.5 text-sm">
+            <span className="block font-semibold text-slate-700 dark:text-slate-200">Origen</span>
+            <LocationPicker
+              aria-label="Origen"
+              ubicaciones={ubicaciones}
+              noneLabel="Sin ubicación identificada"
               value={sourceId}
-              onChange={(event) => { setSourceId(event.target.value); setError(''); }}
+              detail={quantityAt}
+              onChange={(value) => { setSourceId(value); setError(''); }}
               disabled={!balancesLoaded}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2.5 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-950 disabled:bg-slate-100"
-            >
-              <option value="">Seleccionar origen</option>
-              <option value="none">Sin ubicación identificada</option>
-              {ubicaciones.map((location) => (
-                <option key={location.id} value={location.id}>
-                  {location.parent_name ? `${location.parent_name} / ${location.name}` : location.name}
-                </option>
-              ))}
-            </select>
+            />
             {sourceId && (
               <span className="block text-xs text-slate-500 dark:text-slate-400">
-                {sourceVerified ? `Disponible: ${formatQuantity(sourceQuantity)}` : 'Conteo inicial pendiente'}
+                {`Disponible: ${formatQuantity(sourceQuantity)}`}
               </span>
             )}
-          </label>
+          </div>
 
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">Destino</span>
-            <select
-              required
+          <div className="space-y-1.5 text-sm">
+            <span className="block font-semibold text-slate-700 dark:text-slate-200">Destino</span>
+            <LocationPicker
+              aria-label="Destino"
+              ubicaciones={ubicaciones}
+              noneLabel="Sin ubicación identificada"
               value={destinationId}
-              onChange={(event) => { setDestinationId(event.target.value); setError(''); }}
+              detail={quantityAt}
+              onChange={(value) => { setDestinationId(value); setError(''); }}
               disabled={!balancesLoaded}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2.5 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-950 disabled:bg-slate-100"
-            >
-              <option value="">Seleccionar destino</option>
-              <option value="none">Sin ubicación identificada</option>
-              {ubicaciones.map((location) => (
-                <option key={location.id} value={location.id}>
-                  {location.parent_name ? `${location.parent_name} / ${location.name}` : location.name}
-                </option>
-              ))}
-            </select>
+            />
             {destinationId && (
               <span className="block text-xs text-slate-500 dark:text-slate-400">
-                {destinationVerified ? `Existencia actual: ${formatQuantity(destinationQuantity)}` : 'Conteo inicial pendiente'}
+                {`Existencia actual: ${formatQuantity(destinationQuantity)}`}
               </span>
             )}
-          </label>
+          </div>
         </div>
 
         {sameLocation && (
@@ -223,7 +205,7 @@ export default function StockTransferModal({ articulo, ubicaciones, onClose, onS
           </p>
         )}
 
-        {(sourceId && destinationId && sourceVerified && destinationVerified && !sameLocation) && (
+        {(sourceId && destinationId && !sameLocation) && (
           <section className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-4">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="font-medium text-slate-600 dark:text-slate-300">Vista previa del traslado</span>

@@ -113,10 +113,7 @@ export default function ProductFormModal({ producto, categorias, tipos, onClose,
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3 sm:p-5">
       <section className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 shadow-2xl">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{producto ? 'Editar artículo' : 'Nuevo artículo'}</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Los datos descriptivos y la clasificación pueden completarse más adelante.</p>
-          </div>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{producto ? 'Editar artículo' : 'Nuevo artículo'}</h2>
           <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Cerrar"><X size={20} /></button>
         </header>
 
@@ -174,27 +171,23 @@ export default function ProductFormModal({ producto, categorias, tipos, onClose,
                   <span className="text-xs text-slate-500 dark:text-slate-400">Se utilizará para generar códigos únicos de sus unidades.</span>
                 </label>
               )}
-              {canViewPrices && <label className="space-y-1 text-sm">
-                <span className="font-medium">Valor unitario estimado</span>
-                <input type="number" min="0" step="0.01" disabled={!canEditPrices} value={unitValue} onChange={(e) => setUnitValue(e.target.value)} className={inputClass} placeholder="Dejar vacío si aún no se conoce" />
-              </label>}
-              {canViewPrices && <label className="space-y-1 text-sm">
-                <span className="font-medium">Moneda</span>
-                <select value={currency} disabled={!canEditPrices} onChange={(e) => setCurrency(e.target.value)} className={inputClass}>
-                  {currency !== 'USD' && currency !== 'PYG' && <option value={currency}>{currency} (anterior)</option>}
-                  <option value="PYG">PYG · Guaraníes</option>
-                  <option value="USD">USD · Dólares</option>
-                </select>
-              </label>}
+              {canViewPrices && <div className="space-y-1 text-sm sm:col-span-2">
+                <label htmlFor="product-unit-value" className="font-medium">Valor unitario estimado</label>
+                <div className="flex gap-2">
+                  <input id="product-unit-value" type="number" min="0" step="0.01" disabled={!canEditPrices} value={unitValue} onChange={(e) => setUnitValue(e.target.value)} className={inputClass} placeholder="Dejar vacío si aún no se conoce" />
+                  <select aria-label="Moneda del valor unitario" value={currency} disabled={!canEditPrices} onChange={(e) => setCurrency(e.target.value)} className={inputClass.replace('w-full', 'w-40 shrink-0')}>
+                    {currency !== 'USD' && currency !== 'PYG' && <option value={currency}>{currency} (anterior)</option>}
+                    <option value="PYG">PYG · Guaraníes</option>
+                    <option value="USD">USD · Dólares</option>
+                  </select>
+                </div>
+              </div>}
             </div>
           </section>
 
           {tipoActual && (
             <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-              <div className="mb-3">
-                <h3 className="font-semibold">Características de {tipoActual.name}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Las características son configurables desde Administración. Podés dejarlas vacías si todavía no tenés los datos.</p>
-              </div>
+              <h3 className="mb-3 font-semibold">Características de {tipoActual.name}</h3>
               {definicionesActivas.length === 0 ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">Este tipo todavía no tiene características configuradas.</p>
               ) : (

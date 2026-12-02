@@ -1,5 +1,4 @@
 """Existencias por ubicación: saldos, movimientos y traslados."""
-from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -11,9 +10,10 @@ from ..database import get_db
 from ..auth import CurrentUser, current_user
 from ..common import (
     Page,
+    apply_stock_movement,
+    apply_stock_transfer,
     fetch_page,
     pagination,
-    validate_location,
     validate_quantity_product,
 )
 
@@ -77,56 +77,9 @@ def create_movement(
     user: CurrentUser = Depends(current_user),
 ):
     product = validate_quantity_product(db.get(m.Product, product_id))
-    validate_location(db, payload.location_id)
-
-    balance_stmt = select(m.StockBalance).where(
-        m.StockBalance.product_id == product.id,
-        m.StockBalance.location_id.is_(None)
-        if payload.location_id is None
-        else m.StockBalance.location_id == payload.location_id,
-    ).with_for_update()
-    balance = db.scalar(balance_stmt)
-    if balance is None:
-        balance = m.StockBalance(
-            product_id=product.id,
-            location_id=payload.location_id,
-            quantity=Decimal("0"),
-            verified=False,
-        )
-        db.add(balance)
-        db.flush()
-
-    before = balance.quantity
-    if not balance.verified and payload.movement_type != "count":
-        raise HTTPException(
-            status_code=400,
-            detail="Primero registrá el conteo físico inicial para esta ubicación",
-        )
-
-    if payload.movement_type == "entry":
-        after = before + payload.quantity
-    elif payload.movement_type == "exit":
-        after = before - payload.quantity
-    else:
-        after = payload.quantity
-
-    if after < 0:
-        raise HTTPException(status_code=400, detail="La extracción supera las existencias registradas")
-
-    balance.quantity = after
-    balance.verified = True
-    movement = m.StockMovement(
-        product_id=product.id,
-        location_id=payload.location_id,
-        movement_type=payload.movement_type,
-        quantity=payload.quantity,
-        quantity_before=before,
-        quantity_after=after,
-        note=payload.note,
-        status="approved",
-        created_by_id=user.id,
+    movement = apply_stock_movement(
+        db, product, payload.location_id, payload.movement_type, payload.quantity, payload.note, user.id,
     )
-    db.add(movement)
     db.commit()
     db.refresh(movement)
     return movement
@@ -166,71 +119,10 @@ def create_stock_transfer(
 ):
     """Traslada stock entre dos ubicaciones con una única transacción."""
     product = validate_quantity_product(db.get(m.Product, product_id))
-    validate_location(db, payload.source_location_id)
-    validate_location(db, payload.destination_location_id)
-
-    if payload.source_location_id == payload.destination_location_id:
-        raise HTTPException(
-            status_code=400,
-            detail="El origen y el destino deben ser diferentes.",
-        )
-
-    # Se bloquean las existencias del artículo en un orden estable para evitar
-    # que dos traslados simultáneos generen saldos inconsistentes.
-    balances = db.scalars(
-        select(m.StockBalance)
-        .where(m.StockBalance.product_id == product.id)
-        .order_by(m.StockBalance.location_id.nullsfirst())
-        .with_for_update()
-    ).all()
-    balances_by_location = {balance.location_id: balance for balance in balances}
-
-    source = balances_by_location.get(payload.source_location_id)
-    destination = balances_by_location.get(payload.destination_location_id)
-
-    if source is None or not source.verified:
-        raise HTTPException(
-            status_code=400,
-            detail="El origen no tiene un conteo físico inicial verificado.",
-        )
-    if destination is None or not destination.verified:
-        raise HTTPException(
-            status_code=400,
-            detail="El destino no tiene un conteo físico inicial verificado. Registrá primero su conteo, aunque sea 0.",
-        )
-
-    quantity = payload.quantity
-    source_before = source.quantity
-    destination_before = destination.quantity
-
-    if quantity > source_before:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"No se puede trasladar {quantity}: el origen solamente dispone "
-                f"de {source_before}."
-            ),
-        )
-
-    source_after = source_before - quantity
-    destination_after = destination_before + quantity
-
-    source.quantity = source_after
-    destination.quantity = destination_after
-
-    transfer = m.StockTransfer(
-        product_id=product.id,
-        source_location_id=payload.source_location_id,
-        destination_location_id=payload.destination_location_id,
-        quantity=quantity,
-        source_quantity_before=source_before,
-        source_quantity_after=source_after,
-        destination_quantity_before=destination_before,
-        destination_quantity_after=destination_after,
-        note=payload.note,
-        created_by_id=user.id,
+    transfer = apply_stock_transfer(
+        db, product, payload.source_location_id, payload.destination_location_id,
+        payload.quantity, payload.note, user.id,
     )
-    db.add(transfer)
 
     try:
         db.commit()

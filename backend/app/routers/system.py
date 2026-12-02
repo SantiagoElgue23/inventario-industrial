@@ -1,6 +1,6 @@
 """Salud de la API y resumen general."""
 from fastapi import APIRouter, Depends
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import models as m
@@ -32,20 +32,6 @@ def summary(db: Session = Depends(get_db)):
         ) or 0,
         "component_types": db.scalar(
             select(func.count()).select_from(m.ComponentType).where(m.ComponentType.active.is_(True))
-        ) or 0,
-        "pending_stock_count": db.scalar(
-            select(func.count())
-            .select_from(m.Product)
-            .where(
-                m.Product.active.is_(True),
-                m.Product.tracking_mode == "quantity",
-                ~exists(
-                    select(1).where(
-                        m.StockBalance.product_id == m.Product.id,
-                        m.StockBalance.verified.is_(True),
-                    )
-                ),
-            )
         ) or 0,
         "assets": db.scalar(
             select(func.count())

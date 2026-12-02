@@ -15,3 +15,90 @@ body { margin: 0; }
 .dark input::placeholder,
 .dark textarea::placeholder { color: #94a3b8; }
 .dark option { color: #f1f5f9; background-color: #0f172a; }
+
+/* Animaciones de CIRA (se desactivan si el sistema pide reducir el movimiento). */
+@keyframes cira-aparecer { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes cira-rebote {
+  0% { opacity: 0; transform: scale(0.4); }
+  60% { opacity: 1; transform: scale(1.08); }
+  80% { transform: scale(0.97); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes cira-respirar { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@keyframes cira-destello {
+  0% { opacity: 0; transform: scale(0.85); }
+  25% { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(1.9); }
+}
+@keyframes cira-trazo { to { stroke-dashoffset: 0; } }
+.cira-aparecer { animation: cira-aparecer 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.cira-rebote { animation: cira-rebote 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.cira-respirar { animation: cira-respirar 4s ease-in-out infinite; }
+.cira-destello { animation: cira-destello 0.9s ease-out both; }
+.cira-trazo { stroke-dashoffset: 1; animation: cira-trazo 0.45s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .cira-aparecer, .cira-rebote, .cira-respirar, .cira-trazo { animation: none; stroke-dashoffset: 0; }
+  .cira-destello { animation: none; opacity: 0; }
+}
+
+/* Muestras de figuras para CIRA (temporal, hasta elegir una). */
+@keyframes cira-gota {
+  0%, 100% { border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%; transform: rotate(0deg); }
+  33% { border-radius: 63% 37% 41% 59% / 56% 62% 38% 44%; }
+  66% { border-radius: 37% 63% 55% 45% / 62% 38% 62% 38%; transform: rotate(180deg); }
+}
+@keyframes cira-aplastar { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.18, 0.82); } 60% { transform: scale(0.94, 1.06); } }
+@keyframes cira-sacudir { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+@keyframes cira-flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes cira-tapa { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-9px) rotate(-10deg); } }
+@keyframes cira-cerrar { 0% { transform: translateY(-12px) rotate(-12deg); } 60% { transform: translateY(1px) rotate(0deg); } 80% { transform: translateY(-2px); } 100% { transform: none; } }
+@keyframes cira-chispa { 0% { opacity: 0; transform: translateY(0) scale(0.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px) scale(1); } }
+@keyframes cira-barra { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+@keyframes cira-barra-suave { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(0.5); } }
+@keyframes cira-parpadeo { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes cira-mirar { 0%, 100% { transform: translate(0, 0); } 30%, 70% { transform: translate(4px, -5px); } }
+@keyframes cira-recorrer { to { stroke-dashoffset: -1; } }
+@keyframes cira-dibujar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.cira-gota { animation: cira-gota 9s ease-in-out infinite; }
+.cira-gota-rapida { animation: cira-gota 2.2s ease-in-out infinite; }
+.cira-aplastar { animation: cira-aplastar 0.7s ease-out; }
+.cira-sacudir { animation: cira-sacudir 0.45s ease-in-out; }
+.cira-flotar { animation: cira-flotar 3s ease-in-out infinite; }
+.cira-tapa { animation: cira-tapa 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: 0% 50%; }
+.cira-cerrar { animation: cira-cerrar 0.6s ease-out both; transform-box: fill-box; transform-origin: 0% 50%; }
+.cira-chispa { animation: cira-chispa 1.2s ease-out infinite; }
+.cira-barra { animation: cira-barra 0.8s ease-in-out infinite; transform-origin: center; }
+.cira-barra-suave { animation: cira-barra-suave 2.4s ease-in-out infinite; transform-origin: center; }
+.cira-parpadeo { animation: cira-parpadeo 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.cira-mirar { animation: cira-mirar 1.8s ease-in-out infinite; }
+.cira-recorrer { animation: cira-recorrer 1.1s linear infinite; }
+.cira-dibujar { animation: cira-dibujar 1.2s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .cira-gota, .cira-gota-rapida, .cira-aplastar, .cira-sacudir, .cira-flotar, .cira-tapa, .cira-cerrar,
+  .cira-barra, .cira-barra-suave, .cira-parpadeo, .cira-mirar, .cira-recorrer, .cira-dibujar { animation: none; }
+  .cira-chispa { animation: none; opacity: 0; }
+}
+
+/* Muestras: brazo robótico (temporal). Las articulaciones giran con transform-box: view-box. */
+@keyframes cira-brazo-mecer { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes cira-brazo-trabajar { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(10deg); } }
+@keyframes cira-brazo-asentir { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(12deg); } 60% { transform: rotate(-4deg); } }
+@keyframes cira-pinza-a { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-28deg); } }
+@keyframes cira-pinza-b { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(28deg); } }
+.cira-articulacion { transform-box: view-box; }
+.cira-brazo-mecer { animation: cira-brazo-mecer 5s ease-in-out infinite; }
+.cira-brazo-mecer-2 { animation: cira-brazo-mecer 4s ease-in-out -1.5s infinite; }
+.cira-brazo-trabajar { animation: cira-brazo-trabajar 1.4s ease-in-out infinite; }
+.cira-brazo-trabajar-2 { animation: cira-brazo-trabajar 1.4s ease-in-out infinite reverse; }
+.cira-brazo-asentir { animation: cira-brazo-asentir 0.8s ease-out; }
+.cira-pinza-a { animation: cira-pinza-a 0.7s ease-in-out infinite; }
+.cira-pinza-b { animation: cira-pinza-b 0.7s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cira-brazo-mecer, .cira-brazo-mecer-2, .cira-brazo-trabajar, .cira-brazo-trabajar-2,
+  .cira-brazo-asentir, .cira-pinza-a, .cira-pinza-b { animation: none; }
+}
+
+/* Barras del panel de valor del inventario: crecen desde la izquierda al abrirse. */
+@keyframes barra-crecer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.barra-crecer { transform-origin: left; animation: barra-crecer 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .barra-crecer { animation: none; } }

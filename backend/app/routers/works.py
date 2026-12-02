@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..database import get_db
 from .. import models as m
 from ..auth import CurrentUser, current_user
+from ..common import record_asset_location
 
 router = APIRouter(prefix="/api", tags=["Trabajos"])
 ZERO = Decimal("0")
@@ -405,10 +406,9 @@ def dispatch_work(work_id: int, db: Session = Depends(get_db), user: CurrentUser
         totals[key] = totals.get(key, ZERO) + line.quantity
     for key, quantity in totals.items():
         balance = balances[key]
-        if not balance or not balance.verified:
-            raise HTTPException(status_code=409, detail=f"El artículo #{key[0]} no tiene conteo inicial verificado en el origen")
-        if balance.quantity < quantity:
-            raise HTTPException(status_code=409, detail=f"Stock insuficiente para el artículo #{key[0]}: disponible {balance.quantity}, solicitado {quantity}")
+        available = balance.quantity if balance else ZERO
+        if available < quantity:
+            raise HTTPException(status_code=409, detail=f"Stock insuficiente para el artículo #{key[0]}: disponible {available}, solicitado {quantity}")
     asset_ids = sorted(line.asset_id for line in pending_a)
     assets = {row.id: row for row in db.scalars(select(m.Asset).where(m.Asset.id.in_(asset_ids)).order_by(m.Asset.id).with_for_update()).all()} if asset_ids else {}
     for line in pending_a:
@@ -447,7 +447,10 @@ def dispatch_work(work_id: int, db: Session = Depends(get_db), user: CurrentUser
         line.origin_location_id = asset.location_id
         line.dispatched_at = timestamp
         line.dispatched_by_id = user.id
-        asset.location_id = None
+        record_asset_location(
+            db, asset, None, f"Salida a Trabajo #{work.id}: {work.name}", user.id,
+            previous_location_id=asset.location_id,
+        )
     work.status = "open"
     work.departed_at = work.departed_at or timestamp
     db.commit()
@@ -480,8 +483,8 @@ def return_work(work_id: int, payload: WorkReturn, db: Session = Depends(get_db)
     keys = sorted({(pmap[item.line_id].product_id, pmap[item.line_id].origin_location_id) for item in payload.products}, key=lambda x: (x[0], -1 if x[1] is None else x[1]))
     balances = {key: lock_balance(db, *key) for key in keys}
     for key, balance in balances.items():
-        if not balance or not balance.verified:
-            raise HTTPException(status_code=409, detail=f"El origen del artículo #{key[0]} ya no tiene stock verificado")
+        if not balance:
+            raise HTTPException(status_code=409, detail=f"No se encontró el saldo de origen del artículo #{key[0]}")
     timestamp = now()
     for item in payload.products:
         line = pmap[item.line_id]
@@ -503,7 +506,10 @@ def return_work(work_id: int, payload: WorkReturn, db: Session = Depends(get_db)
         asset = assets.get(line.asset_id)
         if not asset or not asset.active or asset.lifecycle_status != "in_stock":
             raise HTTPException(status_code=409, detail=f"No se puede devolver {line.asset_code_snapshot}; revisá su estado")
-        asset.location_id = line.origin_location_id
+        record_asset_location(
+            db, asset, line.origin_location_id, f"Devolución de Trabajo #{work.id}: {work.name}", user.id,
+            previous_location_id=asset.location_id,
+        )
         line.returned_at = timestamp
         db.add(m.WorkReturnEvent(work_id=work.id, asset_line_id=line.id, returned_at=timestamp, created_by_id=user.id))
     db.commit()

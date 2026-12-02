@@ -15,7 +15,6 @@ import type {
   Proyecto,
   ProyectoDetalle,
   ProyectoPayload,
-  ResumenSistema,
   TipoComponente,
   TipoMovimiento,
   Ubicacion,
@@ -77,7 +76,6 @@ const json = (method: string, payload: unknown): RequestInit => ({
   body: JSON.stringify(payload),
 });
 
-export const obtenerResumen = () => request<ResumenSistema>('/summary');
 
 export const obtenerProductos = (filters: {
   q?: string;
@@ -88,10 +86,35 @@ export const obtenerProductos = (filters: {
 } = {}) => request<Producto[]>(`/products${queryString(filters)}`);
 
 export const obtenerProducto = (id: number) => request<Producto>(`/products/${id}`);
+
+export const obtenerValorInventario = () =>
+  request<import('../types/inventory').ValorInventario>('/inventory/value');
+
+/** Descarga el inventario actual en Excel (los importes solo vienen si la cuenta puede verlos). */
+export async function descargarInventarioExcel(): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/products/export`, { credentials: 'include' });
+  } catch {
+    throw new Error('No se pudo conectar con la API. Verificá que FastAPI esté ejecutándose.');
+  }
+  if (response.status === 401) window.dispatchEvent(new Event('inv-session-expired'));
+  if (!response.ok) throw new Error(`No se pudo generar el Excel (error ${response.status}).`);
+  const nombre = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'inventario.xlsx';
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(await response.blob());
+  enlace.download = nombre;
+  enlace.click();
+  URL.revokeObjectURL(enlace.href);
+}
 export const crearProducto = (payload: ProductoPayload) =>
   request<Producto>('/products', json('POST', payload));
 export const actualizarProducto = (id: number, payload: ProductoPayload) =>
   request<Producto>(`/products/${id}`, json('PUT', payload));
+export const subirFotoProducto = (id: number, data: string) =>
+  request<Producto>(`/products/${id}/imagen`, json('PUT', { data }));
+export const quitarFotoProducto = (id: number) =>
+  request<Producto>(`/products/${id}/imagen`, { method: 'DELETE' });
 export const archivarProducto = (id: number) =>
   request<{ message: string }>(`/products/${id}`, { method: 'DELETE' });
 export const restaurarProducto = (id: number) =>
@@ -262,3 +285,21 @@ export const restablecerContrasenaCuenta = (id: number, password: string) =>
   request<void>(`/auth/users/${id}/password`, json('PUT', { password }));
 export const cambiarMiContrasena = (currentPassword: string, newPassword: string) =>
   request<void>('/auth/password', json('POST', { current_password: currentPassword, new_password: newPassword }));
+
+// Asistente CIRA
+export const obtenerEstadoAsistente = () =>
+  request<import('../types/inventory').EstadoAsistente>('/asistente/estado');
+export const listarConversacionesAsistente = () =>
+  request<import('../types/inventory').ConversacionAsistenteResumen[]>('/asistente/conversaciones');
+export const obtenerConversacionAsistente = (id: number) =>
+  request<import('../types/inventory').ConversacionAsistente>(`/asistente/conversaciones/${id}`);
+export const enviarMensajeAsistente = (conversationId: number | null, text: string, imagenes: import('../types/inventory').FotoAsistente[] = []) =>
+  request<import('../types/inventory').RespuestaAsistente>('/asistente/mensajes', json('POST', { conversation_id: conversationId, text, imagenes }));
+export const eliminarConversacionAsistente = (id: number) =>
+  request<void>(`/asistente/conversaciones/${id}`, { method: 'DELETE' });
+export const confirmarPropuestaAsistente = (id: number) =>
+  request<import('../types/inventory').PropuestaAsistente>(`/asistente/propuestas/${id}/confirmar`, { method: 'POST' });
+export const editarPropuestaAsistente = (id: number, operaciones: import('../types/inventory').EntradaCambio[], nota: string | null) =>
+  request<import('../types/inventory').PropuestaAsistente>(`/asistente/propuestas/${id}`, json('PUT', { operaciones, nota }));
+export const cancelarPropuestaAsistente = (id: number) =>
+  request<import('../types/inventory').PropuestaAsistente>(`/asistente/propuestas/${id}/cancelar`, { method: 'POST' });

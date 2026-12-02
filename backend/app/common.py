@@ -88,6 +88,9 @@ def asset_load_options():
         selectinload(m.Asset.relationships_as_parent)
         .selectinload(m.AssetRelationship.target_asset)
         .selectinload(m.Asset.location),
+        selectinload(m.Asset.location_changes).selectinload(m.AssetLocationChange.from_location).selectinload(m.Location.parent),
+        selectinload(m.Asset.location_changes).selectinload(m.AssetLocationChange.to_location).selectinload(m.Location.parent),
+        selectinload(m.Asset.location_changes).selectinload(m.AssetLocationChange.created_by_user),
     )
 
 
@@ -194,6 +197,213 @@ def validate_quantity_product(product: m.Product | None) -> m.Product:
     return product
 
 
+def apply_stock_movement(
+    db: Session,
+    product: m.Product,
+    location_id: int | None,
+    movement_type: str,
+    quantity: Decimal,
+    note: str | None,
+    user_id: int | None,
+) -> m.StockMovement:
+    """Registra un ingreso, retiro o ajuste sin confirmar la transacción.
+
+    Lo usan la pantalla de Movimientos y el asistente CIRA, con las mismas reglas.
+    """
+    validate_location(db, location_id)
+    balance = db.scalar(
+        select(m.StockBalance).where(
+            m.StockBalance.product_id == product.id,
+            m.StockBalance.location_id.is_(None)
+            if location_id is None
+            else m.StockBalance.location_id == location_id,
+        ).with_for_update()
+    )
+    if balance is None:
+        balance = m.StockBalance(
+            product_id=product.id, location_id=location_id, quantity=Decimal("0"), verified=True,
+        )
+        db.add(balance)
+        db.flush()
+
+    before = balance.quantity
+    if movement_type == "entry":
+        after = before + quantity
+    elif movement_type == "exit":
+        after = before - quantity
+    else:
+        after = quantity
+    if after < 0:
+        raise HTTPException(status_code=400, detail="La extracción supera las existencias registradas")
+
+    balance.quantity = after
+    balance.verified = True
+    movement = m.StockMovement(
+        product_id=product.id,
+        location_id=location_id,
+        movement_type=movement_type,
+        quantity=quantity,
+        quantity_before=before,
+        quantity_after=after,
+        note=note,
+        status="approved",
+        created_by_id=user_id,
+    )
+    db.add(movement)
+    return movement
+
+
+def apply_stock_transfer(
+    db: Session,
+    product: m.Product,
+    source_location_id: int | None,
+    destination_location_id: int | None,
+    quantity: Decimal,
+    note: str | None,
+    user_id: int | None,
+) -> m.StockTransfer:
+    """Traslada existencias entre dos ubicaciones sin confirmar la transacción."""
+    validate_location(db, source_location_id)
+    validate_location(db, destination_location_id)
+    if source_location_id == destination_location_id:
+        raise HTTPException(status_code=400, detail="El origen y el destino deben ser diferentes.")
+
+    # Se bloquean las existencias del artículo en un orden estable para evitar
+    # que dos traslados simultáneos generen saldos inconsistentes.
+    balances = db.scalars(
+        select(m.StockBalance)
+        .where(m.StockBalance.product_id == product.id)
+        .order_by(m.StockBalance.location_id.nullsfirst())
+        .with_for_update()
+    ).all()
+    balances_by_location = {balance.location_id: balance for balance in balances}
+    source = balances_by_location.get(source_location_id)
+    destination = balances_by_location.get(destination_location_id)
+
+    # Una ubicación sin saldo registrado tiene 0 unidades.
+    source_before = source.quantity if source is not None else Decimal("0")
+    if source is None or quantity > source_before:
+        raise HTTPException(
+            status_code=400,
+            detail=f"No se puede trasladar {quantity}: el origen solamente dispone de {source_before}.",
+        )
+    if destination is None:
+        destination = m.StockBalance(
+            product_id=product.id, location_id=destination_location_id, quantity=Decimal("0"), verified=True,
+        )
+        db.add(destination)
+    destination_before = destination.quantity
+
+    source.quantity = source_before - quantity
+    destination.quantity = destination_before + quantity
+    transfer = m.StockTransfer(
+        product_id=product.id,
+        source_location_id=source_location_id,
+        destination_location_id=destination_location_id,
+        quantity=quantity,
+        source_quantity_before=source_before,
+        source_quantity_after=source.quantity,
+        destination_quantity_before=destination_before,
+        destination_quantity_after=destination.quantity,
+        note=note,
+        created_by_id=user_id,
+    )
+    db.add(transfer)
+    return transfer
+
+
+# ============================================================
+# ALTAS Y UBICACIÓN DE UNIDADES (compartido por las pantallas y el asistente CIRA)
+# ============================================================
+
+
+def record_asset_location(
+    db: Session, asset: m.Asset, location_id: int | None, note: str | None, user_id: int | None,
+    previous_location_id: int | None = None,
+) -> None:
+    """Cambia la ubicación de la unidad y deja el registro en su historial."""
+    asset.location_id = location_id
+    db.add(m.AssetLocationChange(
+        asset_id=asset.id, from_location_id=previous_location_id, to_location_id=location_id,
+        note=note, created_by_id=user_id,
+    ))
+
+
+def asset_out_in_work(db: Session, asset_id: int) -> bool:
+    return db.scalar(select(m.WorkAssetLine.id).join(m.Work).where(
+        m.WorkAssetLine.asset_id == asset_id, m.WorkAssetLine.dispatched_at.is_not(None),
+        m.WorkAssetLine.returned_at.is_(None), m.Work.status == "open",
+    ).limit(1)) is not None
+
+
+def move_asset(db: Session, asset: m.Asset, location_id: int | None, note: str | None, user_id: int | None) -> bool:
+    """Traslada una unidad. Devuelve False si ya estaba en esa ubicación."""
+    if asset_out_in_work(db, asset.id):
+        raise HTTPException(status_code=409, detail="La unidad está fuera en un trabajo; primero registrá su devolución")
+    validate_location(db, location_id)
+    if asset.location_id == location_id:
+        return False
+    record_asset_location(db, asset, location_id, note, user_id, previous_location_id=asset.location_id)
+    return True
+
+
+def create_product_record(db: Session, payload: s.ProductCreate) -> m.Product:
+    """Da de alta un artículo sin confirmar la transacción. Quien llama verifica los permisos sobre importes."""
+    validate_category(db, payload.category_id)
+    validate_component_type(db, payload.component_type_id)
+    product = m.Product(
+        name=payload.name,
+        description=payload.description,
+        brand=payload.brand,
+        model=payload.model,
+        category_id=payload.category_id,
+        component_type_id=payload.component_type_id,
+        tracking_mode=payload.tracking_mode,
+        asset_code_prefix=payload.asset_code_prefix,
+        unit_value=payload.unit_value,
+        value_currency=payload.value_currency,
+    )
+    db.add(product)
+    db.flush()
+    save_attribute_values(db, product, payload.attributes)
+    return product
+
+
+def create_asset_record(db: Session, payload: s.AssetCreate, user_id: int | None, note: str | None = "Alta de la unidad") -> m.Asset:
+    """Da de alta una unidad con su código interno sin confirmar la transacción."""
+    product = None
+    if payload.product_id is not None:
+        product = validate_individual_product(db.get(m.Product, payload.product_id))
+        prefix = product.asset_code_prefix
+        if payload.asset_code_prefix is not None and payload.asset_code_prefix != prefix:
+            raise HTTPException(status_code=400, detail="El prefijo indicado no coincide con el prefijo de código del producto")
+    else:
+        prefix = payload.asset_code_prefix
+        if not prefix:
+            raise HTTPException(status_code=400, detail="Debés indicar un prefijo de código para el activo sin producto asociado")
+
+    validate_location(db, payload.location_id)
+    manufacturer_brand = payload.manufacturer_brand or (product.brand if product is not None else None)
+    if payload.manufacturer_serial and not manufacturer_brand:
+        raise HTTPException(status_code=400, detail="Si registrás un número de serie, indicá el fabricante")
+
+    asset = m.Asset(
+        product_id=product.id if product is not None else None,
+        asset_code=generate_asset_code(db, prefix),
+        manufacturer_serial=payload.manufacturer_serial,
+        manufacturer_brand=manufacturer_brand,
+        functional_status=payload.functional_status,
+        lifecycle_status="in_stock",
+        observations=payload.observations,
+        estimated_value=payload.estimated_value,
+        value_currency=payload.value_currency,
+    )
+    db.add(asset)
+    db.flush()
+    record_asset_location(db, asset, payload.location_id, note, user_id)
+    return asset
+
+
 def validate_asset_product_if_present(asset: m.Asset) -> None:
     """Valida el producto únicamente cuando el activo tiene uno asociado."""
     if asset.product_id is not None:
@@ -241,12 +451,25 @@ def robot_product_filter():
 # ============================================================
 
 
+def product_image_urls(product: m.Product | None) -> tuple[str | None, str | None]:
+    """Direcciones de la foto y la miniatura; cambian cuando se reemplaza la foto."""
+    if product is None or product.image_updated_at is None:
+        return None, None
+    momento = product.image_updated_at
+    if momento.tzinfo is None:  # SQLite devuelve la fecha sin zona: está guardada en UTC
+        momento = momento.replace(tzinfo=timezone.utc)
+    version = int(momento.timestamp() * 1000)
+    base = f"/api/products/{product.id}/imagen"
+    return f"{base}?v={version}", f"{base}/miniatura?v={version}"
+
+
 def asset_summary_payload(asset: m.Asset) -> dict:
     product = asset.product
     return {
         "id": asset.id,
         "product_id": asset.product_id,
         "product_name": product.name if product else None,
+        "product_image_url": product_image_urls(product)[0],
         "product_brand": product.brand if product else None,
         "product_model": product.model if product else None,
         "asset_code": asset.asset_code,
@@ -298,15 +521,30 @@ def asset_detail_payload(asset: m.Asset) -> dict:
             relationship_payload(row) for row in history if row.ended_at is None
         ],
         "relationship_history": [relationship_payload(row) for row in history],
+        "location_history": [
+            {
+                "from_location": location_label(row.from_location),
+                "to_location": location_label(row.to_location),
+                "note": row.note,
+                "created_by": row.created_by,
+                "created_at": row.created_at,
+            }
+            for row in asset.location_changes[:30]
+        ],
     }
 
 
+def location_label(location: m.Location | None) -> str | None:
+    if location is None:
+        return None
+    return f"{location.parent.name} / {location.name}" if location.parent else location.name
+
+
 def product_payload(product: m.Product) -> dict:
-    verified_balances = [balance for balance in product.balances if balance.verified]
-    stock_verified = bool(verified_balances)
+    # Una ubicación sin saldo registrado tiene 0 unidades.
     total_stock = (
-        sum((balance.quantity for balance in verified_balances), Decimal("0"))
-        if stock_verified
+        sum((balance.quantity for balance in product.balances), Decimal("0"))
+        if product.tracking_mode == "quantity"
         else None
     )
 
@@ -327,10 +565,6 @@ def product_payload(product: m.Product) -> dict:
         1 for asset in active_assets if asset.lifecycle_status == "in_stock"
     )
 
-    if product.tracking_mode == "individual":
-        total_stock = None
-        stock_verified = False
-
     return {
         "id": product.id,
         "name": product.name,
@@ -348,8 +582,9 @@ def product_payload(product: m.Product) -> dict:
         "unit_value": product.unit_value,
         "value_currency": product.value_currency,
         "active": product.active,
+        "image_url": product_image_urls(product)[0],
+        "thumbnail_url": product_image_urls(product)[1],
         "total_stock": total_stock,
-        "stock_verified": stock_verified,
         "source_count": len(product.source_records),
         "search_aliases": sorted({
             record.original_name.strip()
@@ -377,6 +612,26 @@ def location_payload(location: m.Location) -> dict:
     }
 
 
+def asset_effective_value(asset: m.Asset) -> tuple[Decimal, str, bool] | None:
+    """Valor con el que se valora una unidad: el propio o, si no tiene, el de su modelo.
+
+    Devuelve (valor, moneda, viene_del_modelo) o None si no hay valor conocido.
+    """
+    if asset.estimated_value is not None:
+        return asset.estimated_value, asset.value_currency, False
+    if asset.product and asset.product.unit_value is not None:
+        return asset.product.unit_value, asset.product.value_currency, True
+    return None
+
+
+def asset_assignment_value(asset: m.Asset) -> dict:
+    effective = asset_effective_value(asset)
+    if effective is None:
+        return {"unit_value": None, "value_currency": None, "value_from_model": False}
+    value, currency, from_model = effective
+    return {"unit_value": value, "value_currency": currency, "value_from_model": from_model}
+
+
 def project_valuation(project: m.Project) -> tuple[dict[str, Decimal], bool]:
     totals: dict[str, Decimal] = {}
     complete = True
@@ -384,16 +639,11 @@ def project_valuation(project: m.Project) -> tuple[dict[str, Decimal], bool]:
     for assignment in project.asset_assignments:
         if assignment.released_at is not None:
             continue
-        asset = assignment.asset
-        if asset.estimated_value is not None:
-            value = asset.estimated_value
-            currency = asset.value_currency
-        elif asset.product and asset.product.unit_value is not None:
-            value = asset.product.unit_value
-            currency = asset.product.value_currency
-        else:
+        effective = asset_effective_value(assignment.asset)
+        if effective is None:
             complete = False
             continue
+        value, currency, _ = effective
         totals[currency] = totals.get(currency, Decimal("0")) + value
 
     for assignment in project.product_assignments:
@@ -446,6 +696,7 @@ def project_payload(project: m.Project, detail: bool = False) -> dict:
                 "released_at": row.released_at,
                 "note": row.note,
                 "asset": asset_summary_payload(row.asset),
+                **asset_assignment_value(row.asset),
             }
             for row in sorted(
                 project.asset_assignments,

@@ -11,8 +11,8 @@ Toda pantalla nueva o modificada tiene que cumplir los principios de producto de
 - Antes de agregar un dato, texto o botón, preguntarse qué decisión ayuda a tomar. Si no ayuda a ninguna, no va.
 - Un solo título por pantalla. Sin subtítulos que repitan el título ni textos que expliquen lo obvio.
 - Lo secundario va a la ficha o detalle (drawer), no a la tabla principal.
-- Los números importantes (stock, pendientes, faltantes) se ven de un vistazo: alineados, con unidad y con color solo si indican un estado (sin stock, pendiente de conteo, vencido).
-- Los estados vacíos dicen qué hacer a continuación ("Registrá el conteo inicial"), no solo "Sin datos".
+- Los números importantes (stock, pendientes, faltantes) se ven de un vistazo: alineados, con unidad y con color solo si indican un estado (sin stock, vencido).
+- Los estados vacíos dicen qué hacer a continuación ("Registrá un ingreso en Movimientos"), no solo "Sin datos".
 
 ## Intuitiva
 - Cada acción usa el verbo del negocio ("Despachar", "Registrar devolución"), no términos técnicos.

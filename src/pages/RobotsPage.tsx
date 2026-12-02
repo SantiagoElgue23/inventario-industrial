@@ -164,7 +164,7 @@ export default function RobotsPage() {
                 {selectedModel.assets.length === 0 ? <p className="rounded-lg bg-slate-50 dark:bg-slate-950 p-5 text-sm text-slate-500 dark:text-slate-400">Todavía no hay unidades. Usá «Agregar unidad» para registrar un robot físico y generar su código interno.</p> : (
                   <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
                     <table className="w-full min-w-[700px] text-left text-sm">
-                      <thead className="bg-slate-50 dark:bg-slate-950 text-xs text-slate-500 dark:text-slate-400"><tr><th className="px-4 py-3">Código interno</th><th className="px-4 py-3">Número de serie del fabricante</th><th className="px-4 py-3">Ubicación</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3" /></tr></thead>
+                      <thead className="bg-slate-50 dark:bg-slate-950 text-xs text-slate-500 dark:text-slate-400"><tr><th className="px-4 py-3">Código interno</th><th className="px-4 py-3">Número de serie KUKA / fabricante</th><th className="px-4 py-3">Ubicación</th><th className="px-4 py-3">Estado</th><th className="px-4 py-3" /></tr></thead>
                       <tbody>
                         {selectedModel.assets.map((asset) => (
                           <tr key={asset.id} className="border-t border-slate-100 dark:border-slate-800">

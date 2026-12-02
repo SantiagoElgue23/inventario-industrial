@@ -26,7 +26,7 @@ def setup():
         db.add(m.AppUser(username="master",role="master",password_hash=authmod.hash_password("MasterTestPassword123")))
         project = m.Project(name="Planta Norte", status="planning")
         sensor = m.Product(name="Sensor PNP", tracking_mode="quantity", unit_value=Decimal("50000"), value_currency="PYG")
-        motor = m.Product(name="Motor de robot", tracking_mode="individual", asset_code_prefix="KR", value_currency="PYG")
+        motor = m.Product(name="Motor KUKA", tracking_mode="individual", asset_code_prefix="KR", value_currency="PYG")
         warehouse = m.Location(name="Almacen A", location_type="warehouse")
         db.add_all([project,sensor,motor,warehouse]);db.flush()
         balance = m.StockBalance(product_id=sensor.id, location_id=warehouse.id, quantity=Decimal("10"), verified=True)

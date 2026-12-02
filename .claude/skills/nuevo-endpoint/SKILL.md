@@ -1,6 +1,6 @@
 ---
 name: nuevo-endpoint
-description: Agrega un endpoint REST nuevo a la API de de punta a punta (schema, ruta, permisos, test y servicio del frontend).
+description: Agrega un endpoint REST nuevo a la API de punta a punta (schema, ruta, permisos, test y servicio del frontend).
 ---
 
 # Nuevo endpoint

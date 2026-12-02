@@ -73,7 +73,7 @@ export default function ProjectWorksPanel({projectId, products}: {projectId:numb
     if (!choice) return;
     let alive=true;
     void obtenerExistenciasProducto(Number(choice)).then(rows=>{
-      if(alive){const verified=rows.filter(r=>r.verified && Number(r.quantity)>0);setBalances(verified);setFromLocation(verified.length ? String(verified[0].location_id ?? 'none') : '');}
+      if(alive){const verified=rows.filter(r=>Number(r.quantity)>0);setBalances(verified);setFromLocation(verified.length ? String(verified[0].location_id ?? 'none') : '');}
     }).catch(e=>{if(alive)setError(e instanceof Error?e.message:'No se leyeron las existencias');});
     return ()=>{alive=false;};
   },[choice]);
@@ -244,9 +244,7 @@ export default function ProjectWorksPanel({projectId, products}: {projectId:numb
               {!work.products.length&&!work.assets.length&&<tr><td colSpan={5} className="p-4 text-slate-500 dark:text-slate-400">Todavía no hay elementos preparados.</td></tr>}</tbody></table>
         </div>
         {work.status!=='closed'&&<div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-          <h5 className="font-semibold">Preparar materiales para salida</h5>
-          <p className="text-xs text-slate-500 dark:text-slate-400">La selección no cambia existencias hasta confirmar la salida. Podés hacer nuevas salidas durante un trabajo en curso.</p>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <h5 className="font-semibold">Preparar materiales para salida</h5>          <div className="grid items-start gap-4 lg:grid-cols-2">
             <div className="min-w-0 space-y-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/40 p-3">
               <div>
                 <h6 className="text-sm font-semibold">Artículos por cantidad</h6>
@@ -287,8 +285,8 @@ export default function ProjectWorksPanel({projectId, products}: {projectId:numb
                     </option>)}
                   </select>
                 </label>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Se muestran ubicaciones con existencias contabilizadas y disponibles.</p>
-                {!balances.length && <p className="rounded-lg bg-amber-50 dark:bg-amber-950/60 p-2 text-xs text-amber-800 dark:text-amber-200">No hay existencias verificadas para retirar este artículo. Revisá su conteo de stock.</p>}
+                <p className="text-xs text-slate-500 dark:text-slate-400">Se muestran las ubicaciones con existencias disponibles.</p>
+                {!balances.length && <p className="rounded-lg bg-amber-50 dark:bg-amber-950/60 p-2 text-xs text-amber-800 dark:text-amber-200">No hay existencias de este artículo para retirar. Registrá primero un ingreso en Movimientos.</p>}
                 <label className="block text-sm font-medium">Cantidad a retirar
                   <div className="mt-1 flex items-center gap-1">
                     <button type="button" className={secondary} aria-label="Disminuir cantidad" onClick={()=>setQty(String(Math.max(0,Number(qty||'0')-1)))}><Minus size={15}/></button>
@@ -327,17 +325,17 @@ export default function ProjectWorksPanel({projectId, products}: {projectId:numb
             </div>)}
           </div>}
           <button className={blue} disabled={busy||(!preparedAssets.length&&!preparedProducts.length)} onClick={()=>void run(()=>prepararTrabajo(work.id,{products:preparedProducts.map(p=>({product_id:p.product_id,origin_location_id:p.origin_location_id,quantity:Number(p.quantity)})),asset_ids:preparedAssets}),()=>{setPreparedProducts([]);setPreparedAssets([]);})}>Guardar lista preparada</button>
-          {haveToDispatch&&<div className="border-t border-slate-100 dark:border-slate-800 pt-3"><button className={blue} disabled={busy} onClick={()=>{if(window.confirm('¿Confirmar salida física de todos los elementos preparados? descontará ahora las existencias del almacén.'))void run(()=>despacharTrabajo(work.id));}}>Confirmar salida de los recursos preparados</button></div>}
+          {haveToDispatch&&<div className="border-t border-slate-100 dark:border-slate-800 pt-3"><button className={blue} disabled={busy} onClick={()=>{if(window.confirm('¿Confirmar salida física de todos los elementos preparados? El sistema descontará ahora las existencias del almacén.'))void run(()=>despacharTrabajo(work.id));}}>Confirmar salida de los recursos preparados</button></div>}
         </div>}
         {work.status==='open'&&<div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
           <h5 className="font-semibold">Devolución por diferencias</h5>
-          <p className="text-xs text-slate-600 dark:text-slate-300">Por defecto proponemos que regresen todos los materiales. Escribí únicamente la cantidad que NO regresó. Podés registrar devoluciones parciales y mantener el trabajo abierto.</p>
+          <p className="text-xs text-slate-600 dark:text-slate-300">Escribí solo la cantidad que NO regresó.</p>
           {outstandingProducts.map(p=>{
             const missing=Number(notReturned[p.id]??'0');return <div key={p.id} className="grid items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2 text-sm sm:grid-cols-[minmax(0,1fr)_115px_100px]"><div>{p.name}<p className="text-xs text-slate-500 dark:text-slate-400">Pendiente: {num(Number(p.pending))}</p></div><label className="text-xs">No regresó<input className={formInput} type="number" min="0" max={Number(p.pending)} step="0.001" value={notReturned[p.id]??'0'} onChange={e=>setNotReturned(old=>({...old,[p.id]:e.target.value}))}/></label><div className="text-right text-xs">Vuelve: {num(Number(p.pending)-missing)}</div></div>;
           })}
           {outstandingAssets.length>0&&<div className="space-y-2"><p className="text-sm font-medium">Unidades que regresaron (marcar)</p>{outstandingAssets.map(a=><label key={a.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={returnAssets.includes(a.id)} onChange={e=>setReturnAssets(old=>e.target.checked?[...old,a.id]:old.filter(id=>id!==a.id))}/>{a.name} · {a.asset_code}</label>)}</div>}
           {(outstandingProducts.length>0||outstandingAssets.length>0)&&<button disabled={busy} className={blue} onClick={()=>{if(window.confirm('¿Confirmar que estas cantidades y unidades regresaron físicamente?'))void registerReturns();}}>Confirmar devolución física</button>}
-          <div className="border-t border-slate-100 dark:border-slate-800 pt-4"><h5 className="font-semibold">Cerrar trabajo</h5><p className="my-2 text-xs text-slate-600 dark:text-slate-300">Cerrá solo cuando terminaste todas las salidas y devoluciones. No se puede cerrar con unidades físicas pendientes.</p>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-4"><h5 className="font-semibold">Cerrar trabajo</h5><p className="my-2 text-xs text-slate-600 dark:text-slate-300">No se puede cerrar con unidades pendientes de devolución.</p>
             {outstandingProducts.map(p=><label key={p.id} className="my-2 block space-y-1 text-xs">{p.name} · pendiente {num(Number(p.pending))}
               <select className={formInput} value={classification[p.id]??'consumed'} onChange={e=>setClassification(old=>({...old,[p.id]:e.target.value as 'consumed'|'lost'}))}>
                 <option value="consumed">Consumido</option><option value="lost">Perdido / extraviado</option>
@@ -347,7 +345,7 @@ export default function ProjectWorksPanel({projectId, products}: {projectId:numb
             <button disabled={busy||outstandingAssets.length>0||haveToDispatch} className={`${blue} mt-3`} onClick={()=>void confirmClose()}>Conciliar y cerrar trabajo</button>
           </div>
         </div>}
-        {work.status==='closed'&&<div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 p-4 text-sm text-emerald-800 dark:text-emerald-200"><p className="font-semibold">Trabajo cerrado</p><p>Fecha real: {work.closed_at?new Date(work.closed_at).toLocaleString('es-PY'):'—'}{work.closed_by&&<>, por {work.closed_by}</>}.</p><p>Las existencias fueron conciliadas y se puede emitir el PDF final de devolución.</p></div>}
+        {work.status==='closed'&&<div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 p-4 text-sm text-emerald-800 dark:text-emerald-200"><p className="font-semibold">Trabajo cerrado</p><p>Fecha real: {work.closed_at?new Date(work.closed_at).toLocaleString('es-PY'):'—'}{work.closed_by&&<>, por {work.closed_by}</>}.</p></div>}
       </div>}
     </section>
   );

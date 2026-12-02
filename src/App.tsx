@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import Sidebar from './components/layout/Sidebar';
 import { rutas } from './types/navigation';
-import HomePage from './pages/HomePage';
 import InventoryPage from './pages/InventoryPage';
 import RobotsPage from './pages/RobotsPage';
 import LocationsPage from './pages/LocationsPage';
 import ProjectsPage from './pages/ProjectsPage';
 import MovementsPage from './pages/MovementsPage';
 import AdminPage from './pages/AdminPage';
+import AssistantPage from './pages/AssistantPage';
+import CiraFigurasPage from './pages/CiraFigurasPage';
 import { AuthProvider } from './auth/AuthProvider';
 import { useAuth } from './auth/useAuth';
 import LoginPage from './auth/LoginPage';
@@ -34,13 +35,15 @@ function AuthenticatedApp() {
       <Sidebar theme={theme} onToggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} username={account.username} onLogout={() => void logout()} canAdminister={canAdminister} />
       <main className="min-w-0 flex-1">
         <Routes>
-          <Route path={rutas.Inicio} element={<HomePage />} />
+          <Route path={rutas.Inicio} element={<AssistantPage />} />
           <Route path={rutas.Inventario} element={<InventoryPage />} />
           <Route path={rutas.Robots} element={<RobotsPage />} />
           <Route path={rutas.Ubicaciones} element={<LocationsPage />} />
           <Route path={rutas.Proyectos} element={<ProjectsPage />} />
           <Route path={rutas.Movimientos} element={<MovementsPage />} />
           <Route path={rutas.Administración} element={canAdminister ? <AdminPage /> : <Navigate to={rutas.Inicio} replace />} />
+          {/* Solo en desarrollo: muestras de figuras para CIRA (no se incluye en producción). */}
+          {import.meta.env.DEV && <Route path="/muestras-cira" element={<CiraFigurasPage />} />}
           <Route path="*" element={<Navigate to={rutas.Inicio} replace />} />
         </Routes>
       </main>

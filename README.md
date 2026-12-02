@@ -6,7 +6,7 @@ Aplicación web para administrar el catálogo, las existencias, los activos indi
 - **Backend:** FastAPI + SQLAlchemy 2 + Alembic
 - **Base de datos:** PostgreSQL 16 (Docker Compose)
 
-El historial de cambios está en [CHANGELOG.md](CHANGELOG.md).
+El historial de cambios está en [CHANGELOG.md](CHANGELOG.md) .
 
 ## Estructura
 
@@ -40,7 +40,7 @@ Todos los comandos se ejecutan desde la carpeta raíz `inventario-industrial`, s
 ### 1. Configuración y base de datos
 
 ```powershell
-Copy-Item .env.example .env      # completar POSTGRES_PASSWORD y DATABASE_URL
+Copy-Item .env.example .env      # completar POSTGRES_PASSWORD y DATABASE_URL (y ANTHROPIC_API_KEY para el asistente CIRA)
 docker compose up -d db
 docker compose ps                # inventario-postgres debe figurar como healthy
 ```

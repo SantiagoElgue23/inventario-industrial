@@ -43,6 +43,7 @@ VALUE_FIELDS = frozenset({"unit_value", "estimated_value", "value_currency"})
 SENSITIVE_KEYS = frozenset({
     "unit_value", "estimated_value", "valuation_by_currency", "valuation_complete",
     "material_cost", "loss_cost", "valuation_incomplete", "cost", "total_value",
+    "articulos_value", "unidades_value",
 })
 
 _LOGIN_ATTEMPTS: dict[tuple[str, str], list[float]] = {}
@@ -182,6 +183,7 @@ def require_roles(*roles: str, detail: str = "Tu cuenta no tiene permiso para es
 require_admin = require_roles("master", "admin", detail="La cuenta user no administra la estructura del inventario")
 require_archive = require_roles("master", "admin", detail="La cuenta user no puede archivar o restaurar registros")
 require_master = require_roles("master", detail="Solo master administra cuentas")
+require_view_values = require_roles("master", "admin", detail="Tu cuenta no tiene acceso a los valores económicos")
 
 
 def ensure_can_set_values(user: CurrentUser, payload: BaseModel) -> None:

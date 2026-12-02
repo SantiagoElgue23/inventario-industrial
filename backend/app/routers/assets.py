@@ -17,16 +17,16 @@ from ..common import (
     commit_or_conflict,
     asset_load_options,
     get_asset_or_404,
-    validate_location,
     validate_individual_product,
     validate_asset_product_if_present,
     get_asset_code_prefix,
     asset_payload,
     relationship_payload,
     asset_detail_payload,
-    generate_asset_code,
     close_asset_relationships,
     release_asset_from_projects,
+    create_asset_record,
+    move_asset,
 )
 
 
@@ -97,48 +97,7 @@ def list_assets(
 @router.post("/assets", response_model=s.AssetOut, status_code=201, tags=["Activos"])
 def create_asset(payload: s.AssetCreate, db: Session = Depends(get_db), user: CurrentUser = Depends(current_user)):
     ensure_can_set_values(user, payload)
-    product = None
-    if payload.product_id is not None:
-        product = validate_individual_product(db.get(m.Product, payload.product_id))
-        prefix = product.asset_code_prefix
-        if payload.asset_code_prefix is not None and payload.asset_code_prefix != prefix:
-            raise HTTPException(
-                status_code=400,
-                detail="El prefijo indicado no coincide con el prefijo de código del producto",
-            )
-    else:
-        prefix = payload.asset_code_prefix
-        if not prefix:
-            raise HTTPException(
-                status_code=400,
-                detail="Debés indicar un prefijo de código para el activo sin producto asociado",
-            )
-
-    validate_location(db, payload.location_id)
-
-    manufacturer_brand = payload.manufacturer_brand or (
-        product.brand if product is not None else None
-    )
-    if payload.manufacturer_serial and not manufacturer_brand:
-        raise HTTPException(
-            status_code=400,
-            detail="Si registrás un número de serie, indicá el fabricante",
-        )
-
-    code = generate_asset_code(db, prefix)
-    asset = m.Asset(
-        product_id=product.id if product is not None else None,
-        asset_code=code,
-        manufacturer_serial=payload.manufacturer_serial,
-        manufacturer_brand=manufacturer_brand,
-        functional_status=payload.functional_status,
-        lifecycle_status="in_stock",
-        observations=payload.observations,
-        location_id=payload.location_id,
-        estimated_value=payload.estimated_value,
-        value_currency=payload.value_currency,
-    )
-    db.add(asset)
+    asset = create_asset_record(db, payload, user.id)
     try:
         db.commit()
     except IntegrityError as exc:
@@ -181,15 +140,8 @@ def update_asset(asset_id: int, payload: s.AssetUpdate, db: Session = Depends(ge
                 )
             asset.product = product
 
-    in_work = db.scalar(select(m.WorkAssetLine.id).join(m.Work).where(
-        m.WorkAssetLine.asset_id == asset_id, m.WorkAssetLine.dispatched_at.is_not(None),
-        m.WorkAssetLine.returned_at.is_(None), m.Work.status == "open",
-    ).limit(1)) is not None
-    if in_work and "location_id" in fields:
-        raise HTTPException(status_code=409, detail="La unidad está fuera en un trabajo; primero registrá su devolución")
     if "location_id" in fields:
-        validate_location(db, payload.location_id)
-        asset.location_id = payload.location_id
+        move_asset(db, asset, payload.location_id, "Cambio de ubicación desde la ficha", user.id)
 
     new_serial = (
         payload.manufacturer_serial

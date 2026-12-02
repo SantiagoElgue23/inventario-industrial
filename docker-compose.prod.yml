@@ -29,6 +29,10 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-inventario}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-inventory}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Asistente CIRA: sin clave queda deshabilitado; el resto del inventario funciona igual.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CIRA_MODELO: ${CIRA_MODELO:-}
+      CIRA_ESFUERZO: ${CIRA_ESFUERZO:-}
       TZ: America/Asuncion
 
   web:

@@ -2,6 +2,7 @@ import {
   LogOut,
   ArrowLeftRight,
   Bot,
+  Boxes,
   FolderKanban,
   LayoutDashboard,
   MapPin,
@@ -9,7 +10,6 @@ import {
   Settings,
   Moon,
   Sun,
-  Boxes,
 } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { rutas } from '../../types/navigation';
@@ -37,7 +37,7 @@ export default function Sidebar({ theme, onToggleTheme, username, onLogout, canA
     <aside className="w-full border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:flex lg:flex-col lg:border-b-0 lg:border-r">
       <div className="border-b border-slate-100 dark:border-slate-800 px-5 py-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#FF8000] text-white">
             <Boxes size={26} aria-hidden="true" />
           </div>
           <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">Inventario</h1>

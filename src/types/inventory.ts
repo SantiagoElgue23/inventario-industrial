@@ -44,6 +44,7 @@ export type ActivoResumen = {
   id: number;
   product_id: number | null;
   product_name: string | null;
+  product_image_url?: string | null;
   product_brand: string | null;
   product_model: string | null;
   asset_code: string;
@@ -77,9 +78,18 @@ export type AsociacionActivo = {
   target_asset: ActivoResumen;
 };
 
+export type CambioUbicacionActivo = {
+  from_location: string | null;
+  to_location: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
 export type ActivoDetalle = Activo & {
   active_relationships: AsociacionActivo[];
   relationship_history: AsociacionActivo[];
+  location_history: CambioUbicacionActivo[];
 };
 
 export type Producto = {
@@ -97,8 +107,9 @@ export type Producto = {
   unit_value: number | null;
   value_currency: string;
   active: boolean;
+  image_url: string | null;
+  thumbnail_url: string | null;
   total_stock: number | null;
-  stock_verified: boolean;
   source_count: number;
   search_aliases: string[];
   asset_count: number;
@@ -223,6 +234,10 @@ export type AsignacionActivo = {
   released_at: string | null;
   note: string | null;
   asset: ActivoResumen;
+  /** Valor con el que la unidad suma al proyecto (propio o del modelo). */
+  unit_value?: number | null;
+  value_currency?: string | null;
+  value_from_model?: boolean;
 };
 
 export type AsignacionProducto = {
@@ -249,16 +264,6 @@ export type ProyectoPayload = {
   status: EstadoProyecto;
   start_date: string | null;
   end_date: string | null;
-};
-
-export type ResumenSistema = {
-  products: number;
-  categories: number;
-  component_types: number;
-  pending_stock_count: number;
-  assets: number;
-  robot_models: number;
-  active_projects: number;
 };
 
 // Trabajos temporales de un proyecto (V4)
@@ -325,3 +330,67 @@ export type CuentaUsuario = {
   role: RolCuenta;
   active: boolean;
 };
+
+// Asistente CIRA
+export type EstadoPropuesta = 'pending' | 'applied' | 'cancelled' | 'replaced';
+export type TipoCambio = 'ingreso' | 'retiro' | 'ajuste' | 'traslado' | 'crear_articulo' | 'crear_unidad' | 'mover_unidad';
+/** Ubicación en una propuesta: id, 'sin' (sin ubicación identificada) o null (falta completar). */
+export type UbicacionCambio = number | 'sin' | null;
+/** Datos editables de un cambio; se validan de nuevo en el servidor al guardar. */
+export type EntradaCambio = {
+  tipo: TipoCambio;
+  articulo?: number | string | null;
+  cantidad?: string | null;
+  ubicacion?: UbicacionCambio;
+  origen?: UbicacionCambio;
+  destino?: UbicacionCambio;
+  ref?: string;
+  nombre?: string | null;
+  seguimiento?: 'cantidad' | 'unidad';
+  categoria?: number | null;
+  tipo_componente?: number | null;
+  marca?: string | null;
+  modelo?: string | null;
+  descripcion?: string | null;
+  prefijo?: string | null;
+  caracteristicas?: Record<string, string>;
+  valor?: string | null;
+  moneda?: string | null;
+  unidad?: number;
+  serie?: string | null;
+  fabricante?: string | null;
+  estado?: 'functional' | 'damaged' | 'unverified';
+  observaciones?: string | null;
+};
+export type CambioPropuesta = {
+  titulo: string;
+  detalle: string;
+  faltan: string[];
+  entrada: EntradaCambio;
+  etiquetas: Record<string, string>;
+  caracteristicas: { id: number; nombre: string; unidad: string | null; requerida: boolean }[];
+};
+export type PropuestaAsistente = {
+  id: number;
+  estado: EstadoPropuesta;
+  cambios: CambioPropuesta[];
+  nota: string | null;
+  completa: boolean;
+};
+export type MensajeAsistente = { role: 'user' | 'assistant'; text: string; imagenes?: string[]; propuesta?: PropuestaAsistente | null };
+export type FotoAsistente = { media_type: 'image/jpeg'; data: string };
+export type ConversacionAsistente = { id: number; title: string; messages: MensajeAsistente[]; vigente: boolean };
+export type ConversacionAsistenteResumen = { id: number; title: string; updated_at: string };
+export type RespuestaAsistente = { conversation_id: number | null; reply: string; propuesta: PropuestaAsistente | null };
+export type EstadoAsistente = { nombre: string; disponible: boolean };
+
+// Valor del inventario (solo cuentas que ven importes). Los importes llegan como texto decimal.
+export type ValorCategoria = { nombre: string; total_value: string; porcentaje: number; elementos: number };
+export type ValorMoneda = {
+  moneda: string;
+  total_value: string;
+  articulos_value: string;
+  unidades_value: string;
+  categorias: ValorCategoria[];
+};
+export type ValorInventario = { monedas: ValorMoneda[]; sin_valor: { articulos: number; unidades: number } };

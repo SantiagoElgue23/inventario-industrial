@@ -7,6 +7,7 @@ import type {
   Ubicacion,
 } from '../../types/inventory';
 import { obtenerExistenciasProducto } from '../../services/inventoryService';
+import LocationPicker from '../LocationPicker';
 
 import { useLoadEffect } from '../../hooks/useLoadEffect';
 type MovementPayload = {
@@ -69,26 +70,24 @@ export default function StockMovementModal({
       )
     : undefined;
 
-  const saldoVerificado = balance?.verified === true;
-  const conteoInicialPendiente = Boolean(ubicacionId) && !saldoVerificado;
-  const tipoEfectivo: TipoMovimiento = conteoInicialPendiente ? 'count' : tipo;
-  const saldoActual = saldoVerificado ? Number(balance?.quantity ?? 0) : 0;
+  // Una ubicación sin saldo registrado tiene 0 unidades.
+  const saldoActual = Number(balance?.quantity ?? 0);
   const cantidadNumerica = cantidad.trim() === '' ? null : Number(cantidad);
   const cantidadValida =
     cantidadNumerica !== null &&
     Number.isFinite(cantidadNumerica) &&
     cantidadNumerica >= 0 &&
-    (tipoEfectivo === 'count' || cantidadNumerica > 0);
+    (tipo === 'count' || cantidadNumerica > 0);
 
   let saldoProyectado: number | null = null;
   if (cantidadValida && cantidadNumerica !== null && ubicacionId) {
-    if (tipoEfectivo === 'entry') saldoProyectado = saldoActual + cantidadNumerica;
-    else if (tipoEfectivo === 'exit') saldoProyectado = saldoActual - cantidadNumerica;
+    if (tipo === 'entry') saldoProyectado = saldoActual + cantidadNumerica;
+    else if (tipo === 'exit') saldoProyectado = saldoActual - cantidadNumerica;
     else saldoProyectado = cantidadNumerica;
   }
 
   const excedeSaldo =
-    tipoEfectivo === 'exit' &&
+    tipo === 'exit' &&
     cantidadNumerica !== null &&
     Number.isFinite(cantidadNumerica) &&
     cantidadNumerica > saldoActual;
@@ -107,7 +106,7 @@ export default function StockMovementModal({
     }
     if (!cantidadValida || cantidadNumerica === null) {
       setError(
-        tipoEfectivo === 'count'
+        tipo === 'count'
           ? 'Ingresá una cantidad física válida. Puede ser cero.'
           : 'Ingresá una cantidad mayor que cero.',
       );
@@ -122,7 +121,7 @@ export default function StockMovementModal({
     try {
       await onSave({
         location_id: ubicacionId === 'none' ? null : Number(ubicacionId),
-        movement_type: tipoEfectivo,
+        movement_type: tipo,
         quantity: cantidadNumerica,
         note: nota.trim() || null,
       });
@@ -143,10 +142,7 @@ export default function StockMovementModal({
       >
         <header className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
-              Gestión de existencias
-            </p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">Actualizar existencias</h2>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Actualizar existencias</h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{label}</p>
           </div>
           <button
@@ -160,30 +156,25 @@ export default function StockMovementModal({
         </header>
 
         <section className="space-y-2">
-          <label className="block space-y-1.5 text-sm">
-            <span className="font-semibold text-slate-700 dark:text-slate-200">¿Dónde están las existencias?</span>
-            <select
-              required
+          <div className="space-y-1.5 text-sm">
+            <span className="block font-semibold text-slate-700 dark:text-slate-200">¿Dónde están las existencias?</span>
+            <LocationPicker
+              aria-label="¿Dónde están las existencias?"
+              ubicaciones={ubicaciones}
+              noneLabel="Sin ubicación identificada"
               value={ubicacionId}
-              onChange={(event) => {
-                setUbicacionId(event.target.value);
+              detail={(valor) => {
+                const fila = balances.find((b) => b.location_id === (valor === 'none' ? null : Number(valor)));
+                return fila && Number(fila.quantity) !== 0 ? `${formatQuantity(fila.quantity)} uds.` : null;
+              }}
+              onChange={(valor) => {
+                setUbicacionId(valor);
                 setTipo('entry');
                 setCantidad('');
                 setError('');
               }}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2.5 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-950"
-            >
-              <option value="">Seleccionar ubicación</option>
-              <option value="none">Sin ubicación identificada</option>
-              {ubicaciones.map((ubicacion) => (
-                <option key={ubicacion.id} value={ubicacion.id}>
-                  {ubicacion.parent_name
-                    ? `${ubicacion.parent_name} / ${ubicacion.name}`
-                    : ubicacion.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
 
           {cargandoExistencias ? (
             <p className="rounded-lg bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-500 dark:text-slate-400">
@@ -204,18 +195,11 @@ export default function StockMovementModal({
             <p className="rounded-lg bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-500 dark:text-slate-400">
               Seleccioná una ubicación para consultar su saldo.
             </p>
-          ) : saldoVerificado ? (
+          ) : (
             <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Existencia actual en esta ubicación</p>
               <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {formatQuantity(saldoActual)}
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/60 px-4 py-3">
-              <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">Conteo inicial pendiente</p>
-              <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">
-                Antes de registrar ingresos o retiros, indicá cuántas unidades hay físicamente en esta ubicación. Si todavía no hay ninguna, ingresá 0.
               </p>
             </div>
           )}
@@ -224,34 +208,28 @@ export default function StockMovementModal({
         <label className="block space-y-1.5 text-sm">
           <span className="font-semibold text-slate-700 dark:text-slate-200">Operación</span>
           <select
-            value={tipoEfectivo}
-            disabled={!ubicacionId || !existenciasCargadas || conteoInicialPendiente}
+            value={tipo}
+            disabled={!ubicacionId || !existenciasCargadas}
             onChange={(event) => setTipo(event.target.value as TipoMovimiento)}
             className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2.5 disabled:bg-slate-100"
           >
-            {conteoInicialPendiente ? (
-              <option value="count">Conteo inicial</option>
-            ) : (
-              <>
-                <option value="entry">Ingreso — agregar unidades</option>
-                <option value="exit">Extracción — retirar unidades</option>
-                <option value="count">Ajuste — corregir al conteo físico</option>
-              </>
-            )}
+            <option value="entry">Ingreso — agregar unidades</option>
+            <option value="exit">Extracción — retirar unidades</option>
+            <option value="count">Ajuste — corregir al conteo físico</option>
           </select>
         </label>
 
         <label className="block space-y-1.5 text-sm">
           <span className="font-semibold text-slate-700 dark:text-slate-200">
-            {tipoEfectivo === 'count'
+            {tipo === 'count'
               ? 'Cantidad física contada'
-              : tipoEfectivo === 'entry'
+              : tipo === 'entry'
                 ? 'Cantidad a ingresar'
                 : 'Cantidad a retirar'}
           </span>
           <input
             type="number"
-            min={tipoEfectivo === 'count' ? '0' : '0.001'}
+            min={tipo === 'count' ? '0' : '0.001'}
             step="0.001"
             value={cantidad}
             onChange={(event) => setCantidad(event.target.value)}
@@ -265,19 +243,16 @@ export default function StockMovementModal({
           <section className="rounded-lg border border-slate-200 dark:border-slate-700 p-4">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="text-slate-500 dark:text-slate-400">
-                {tipoEfectivo === 'count' ? 'Nuevo saldo contado' : 'Saldo resultante'}
+                {tipo === 'count' ? 'Nuevo saldo contado' : 'Saldo resultante'}
               </span>
               <strong className={`text-lg tabular-nums ${saldoProyectado < 0 ? 'text-red-700 dark:text-red-300' : 'text-slate-900 dark:text-slate-100'}`}>
                 {formatQuantity(saldoProyectado)}
               </strong>
             </div>
-            {tipoEfectivo === 'count' && saldoVerificado && (
+            {tipo === 'count' && (
               <p className="mt-2 text-xs leading-5 text-amber-800 dark:text-amber-200">
                 Este valor reemplazará el saldo registrado. No se sumará a la cantidad actual.
               </p>
-            )}
-            {tipoEfectivo === 'count' && !saldoVerificado && (
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Este conteo establecerá el saldo inicial verificado.</p>
             )}
             {excedeSaldo && (
               <p className="mt-2 text-xs font-medium text-red-700 dark:text-red-300">

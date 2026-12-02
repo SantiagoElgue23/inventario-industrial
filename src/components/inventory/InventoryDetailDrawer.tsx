@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Archive, Boxes, MapPin, Pencil, Plus, X } from 'lucide-react';
+import { Archive, Boxes, Camera, ImagePlus, MapPin, Pencil, Plus, X } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
 import { obtenerExistenciasProducto } from '../../services/inventoryService';
 import type { Producto } from '../../types/inventory';
+import ProductPhotoModal from './ProductPhotoModal';
 
 type UbicacionResumen = { clave: string; nombre: string; padre: string | null; cantidad: number };
 type EstadoUbicaciones = { productId: number; filas: UbicacionResumen[] | null; error: string };
@@ -24,6 +25,7 @@ type Props = {
   onAddAsset: (producto: Producto) => void;
   onStock: (producto: Producto) => void;
   onArchive: (producto: Producto) => void;
+  onFotoCambiada: (producto: Producto) => void;
 };
 
 const money = (value: number | null, currency: string) =>
@@ -35,16 +37,17 @@ const money = (value: number | null, currency: string) =>
   }).format(value);
 
 export default function InventoryDetailDrawer({
-  producto, onClose, onEdit, onAddAsset, onStock, onArchive,
+  producto, onClose, onEdit, onAddAsset, onStock, onArchive, onFotoCambiada,
 }: Props) {
   const { canViewPrices, canArchive } = useAuth();
   const [ubicaciones, setUbicaciones] = useState<EstadoUbicaciones | null>(null);
+  const [editandoFoto, setEditandoFoto] = useState(false);
   if (!producto) return null;
   const title = producto.name || `Artículo sin nombre #${producto.id}`;
   const individual = producto.tracking_mode === 'individual';
   // Solo se muestran si pertenecen al artículo abierto (al cambiar de artículo se ocultan).
   const ubicacionesVisibles = ubicaciones?.productId === producto.id ? ubicaciones : null;
-  const tieneExistencias = individual ? producto.assets.length > 0 : producto.stock_verified && Number(producto.total_stock ?? 0) > 0;
+  const tieneExistencias = individual ? producto.assets.length > 0 : Number(producto.total_stock ?? 0) > 0;
 
   const toggleUbicaciones = async () => {
     if (ubicacionesVisibles) { setUbicaciones(null); return; }
@@ -71,8 +74,29 @@ export default function InventoryDetailDrawer({
         <div className="flex justify-end">
           <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Cerrar"><X size={20} /></button>
         </div>
-        <h2 className="mt-5 text-2xl font-bold text-slate-900 dark:text-slate-100">{title}</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{[producto.brand, producto.model].filter(Boolean).join(' · ') || 'Marca y modelo no especificados'}</p>
+        <div className="mt-3 flex items-center gap-5">
+          <button
+            type="button"
+            onClick={() => setEditandoFoto(true)}
+            aria-label={producto.image_url ? 'Ver o cambiar la foto' : 'Agregar foto'}
+            className="group relative h-28 w-28 shrink-0 overflow-hidden rounded-xl"
+          >
+            {producto.image_url ? (
+              <>
+                <img src={producto.image_url} alt={title} className="h-full w-full border border-slate-200 dark:border-slate-700 rounded-xl object-cover" />
+                <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-950/0 text-white opacity-0 transition group-hover:bg-slate-950/40 group-hover:opacity-100"><Camera size={20} /></span>
+              </>
+            ) : (
+              <span className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-400 transition group-hover:border-blue-400 group-hover:text-blue-700 dark:group-hover:text-blue-300">
+                <ImagePlus size={22} /><span className="text-xs font-medium">Agregar foto</span>
+              </span>
+            )}
+          </button>
+          <div className="min-w-0">
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{title}</h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{[producto.brand, producto.model].filter(Boolean).join(' · ') || 'Marca y modelo no especificados'}</p>
+          </div>
+        </div>
 
         <div className="mt-6 flex flex-wrap gap-2">
           <button onClick={() => onEdit(producto)} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 dark:bg-blue-600 px-3 py-2 text-sm font-semibold text-white"><Pencil size={15} />Editar</button>
@@ -86,7 +110,7 @@ export default function InventoryDetailDrawer({
 
         <div className="mt-7 grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-500 dark:text-slate-400">Seguimiento</p><p className="mt-2 text-sm font-bold">{producto.tracking_mode === 'individual' ? 'Por unidad' : 'Por cantidad'}</p></div>
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-500 dark:text-slate-400">{producto.tracking_mode === 'individual' ? 'Unidades registradas' : 'Existencias verificadas'}</p><p className="mt-2 text-xl font-bold">{producto.tracking_mode === 'individual' ? producto.assets.length : producto.stock_verified ? `${Number(producto.total_stock ?? 0)} uds.` : 'Pendiente'}</p>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-4"><p className="text-xs text-slate-500 dark:text-slate-400">{producto.tracking_mode === 'individual' ? 'Unidades registradas' : 'Existencias'}</p><p className="mt-2 text-xl font-bold">{producto.tracking_mode === 'individual' ? producto.assets.length : `${Number(producto.total_stock ?? 0)} uds.`}</p>
             {tieneExistencias && (
               <button type="button" onClick={() => void toggleUbicaciones()} aria-expanded={!!ubicacionesVisibles} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline dark:text-blue-400">
                 <MapPin size={13} />{ubicacionesVisibles ? 'Ocultar ubicaciones' : 'Ver ubicaciones'}
@@ -157,9 +181,14 @@ export default function InventoryDetailDrawer({
             )}
           </section>
         )}
-
-        <p className="mt-8 rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Archivar no elimina físicamente el registro. Se conserva el historial y el código interno de las unidades.</p>
       </aside>
+      {editandoFoto && (
+        <ProductPhotoModal
+          producto={producto}
+          onClose={() => setEditandoFoto(false)}
+          onSaved={(actualizado) => { setEditandoFoto(false); onFotoCambiada(actualizado); }}
+        />
+      )}
     </div>
   );
 }

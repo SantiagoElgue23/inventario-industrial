@@ -42,6 +42,12 @@ chmod 600 .env
 ```
 `DATABASE_URL` y `CORS_ORIGINS` del `.env` no se usan en producción (la conexión la arma el compose y la interfaz está en el mismo origen).
 
+Asistente CIRA: agregar la clave de la API en el `.env` del servidor (editarlo con `nano .env`, nunca pegar la clave en chats ni en git):
+```
+ANTHROPIC_API_KEY=...
+```
+`CIRA_MODELO` y `CIRA_ESFUERZO` son opcionales. Sin la clave, CIRA aparece como no configurada y el resto del sistema funciona igual. Después de cambiar el `.env`, reiniciar la API con `docker compose -f docker-compose.prod.yml up -d api` (el `deploy.sh` ya lo hace).
+
 ### 3. Datos
 Restaurar el último respaldo de la base que estaba en uso. Desde la PC de origen, después de generar el respaldo:
 ```powershell

@@ -1,4 +1,6 @@
 """Inventario general de artículos y vista de robots."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
@@ -6,7 +8,10 @@ from sqlalchemy.orm import Session
 from .. import models as m
 from .. import schemas as s
 from ..database import get_db
-from ..auth import CurrentUser, current_user, ensure_can_set_values, require_archive
+from ..fotos import decodificar, normalizar
+from ..exportar import generar_inventario
+from ..valuacion import valuar_inventario
+from ..auth import CurrentUser, current_user, ensure_can_set_values, require_archive, require_view_values
 from ..common import (
     Page,
     fetch_page,
@@ -18,8 +23,10 @@ from ..common import (
     validate_component_type,
     robot_product_filter,
     product_payload,
+    create_product_record,
     save_attribute_values,
     is_robot_product,
+    utcnow,
 )
 
 
@@ -66,32 +73,98 @@ def list_products(
     return [product_payload(row) for row in rows]
 
 
+@router.get("/products/export", response_class=Response, tags=["Inventario"])
+def export_inventory(db: Session = Depends(get_db), user: CurrentUser = Depends(current_user)):
+    """Descarga el inventario actual en Excel. Los importes solo van si la cuenta puede verlos."""
+    contenido = generar_inventario(db, ver_valores=user.role != "user")
+    nombre = f"inventario_{date.today().isoformat()}.xlsx"
+    return Response(
+        content=contenido,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/inventory/value",
+    response_model=s.ValorInventarioOut,
+    tags=["Inventario"],
+    dependencies=[Depends(require_view_values)],
+)
+def inventory_value(db: Session = Depends(get_db)):
+    """Valor de lo que está en depósito, por moneda y por categoría."""
+    return valuar_inventario(db)
+
+
 @router.post("/products", response_model=s.ProductOut, status_code=201, tags=["Inventario"])
 def create_product(payload: s.ProductCreate, db: Session = Depends(get_db), user: CurrentUser = Depends(current_user)):
     ensure_can_set_values(user, payload)
-    validate_category(db, payload.category_id)
-    validate_component_type(db, payload.component_type_id)
-    product = m.Product(
-        name=payload.name,
-        description=payload.description,
-        brand=payload.brand,
-        model=payload.model,
-        category_id=payload.category_id,
-        component_type_id=payload.component_type_id,
-        tracking_mode=payload.tracking_mode,
-        asset_code_prefix=payload.asset_code_prefix,
-        unit_value=payload.unit_value,
-        value_currency=payload.value_currency,
-    )
-    db.add(product)
-    db.flush()
-    save_attribute_values(db, product, payload.attributes)
+    product = create_product_record(db, payload)
     db.commit()
     return product_payload(get_product_or_404(db, product.id))
 
 
 @router.get("/products/{product_id}", response_model=s.ProductOut, tags=["Inventario"])
 def get_product(product_id: int, db: Session = Depends(get_db)):
+    return product_payload(get_product_or_404(db, product_id))
+
+
+# ============================================================
+# FOTO DEL ARTÍCULO
+# ============================================================
+
+
+def foto_del_articulo(db: Session, product_id: int) -> m.ProductImage:
+    foto = db.get(m.ProductImage, product_id)
+    if foto is None:
+        raise HTTPException(status_code=404, detail="El artículo no tiene foto")
+    return foto
+
+
+def respuesta_foto(contenido: bytes) -> Response:
+    # La dirección lleva la versión de la foto: si se reemplaza, cambia la dirección.
+    return Response(content=contenido, media_type="image/webp", headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@router.get("/products/{product_id}/imagen", response_class=Response, tags=["Inventario"])
+def get_product_image(product_id: int, db: Session = Depends(get_db)):
+    return respuesta_foto(foto_del_articulo(db, product_id).image)
+
+
+@router.get("/products/{product_id}/imagen/miniatura", response_class=Response, tags=["Inventario"])
+def get_product_thumbnail(product_id: int, db: Session = Depends(get_db)):
+    return respuesta_foto(foto_del_articulo(db, product_id).thumbnail)
+
+
+@router.put("/products/{product_id}/imagen", response_model=s.ProductOut, tags=["Inventario"])
+def set_product_image(
+    product_id: int, payload: s.ProductImageIn, db: Session = Depends(get_db), user: CurrentUser = Depends(current_user),
+):
+    """Carga o reemplaza la foto del artículo. Se guarda normalizada: cuadrada, 800 px, WebP."""
+    product = get_product_or_404(db, product_id)
+    if not product.active:
+        raise HTTPException(status_code=409, detail="El artículo está archivado. Restauralo para cambiar su foto.")
+    imagen, miniatura = normalizar(decodificar(payload.data))
+    foto = db.get(m.ProductImage, product_id)
+    if foto is None:
+        foto = m.ProductImage(product_id=product_id)
+        db.add(foto)
+    foto.image, foto.thumbnail = imagen, miniatura
+    foto.created_at = utcnow()
+    foto.created_by_id = user.id
+    product.image_updated_at = foto.created_at
+    db.commit()
+    return product_payload(get_product_or_404(db, product_id))
+
+
+@router.delete("/products/{product_id}/imagen", response_model=s.ProductOut, tags=["Inventario"])
+def delete_product_image(product_id: int, db: Session = Depends(get_db)):
+    product = get_product_or_404(db, product_id)
+    if not product.active:
+        raise HTTPException(status_code=409, detail="El artículo está archivado. Restauralo para cambiar su foto.")
+    db.delete(foto_del_articulo(db, product_id))
+    product.image_updated_at = None
+    db.commit()
     return product_payload(get_product_or_404(db, product_id))
 
 

@@ -1,6 +1,6 @@
 ---
 name: respaldo-db
-description: Genera un respaldo de la base PostgreSQL de con pg_dump dentro del contenedor Docker. Usar antes de migraciones, importaciones o cambios de datos.
+description: Genera un respaldo de la base PostgreSQL con pg_dump dentro del contenedor Docker. Usar antes de migraciones, importaciones o cambios de datos.
 ---
 
 # Respaldo de la base

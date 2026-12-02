@@ -253,9 +253,7 @@ export default function MovementsPage() {
                       product.category_name || 'Sin clasificación'}
                   </p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {product.stock_verified
-                      ? `Saldo conocido: ${formatQuantity(product.total_stock ?? 0)}`
-                      : 'Conteo inicial pendiente'}
+                    {`Existencias: ${formatQuantity(product.total_stock ?? 0)}`}
                   </p>
                 </button>
               ))}

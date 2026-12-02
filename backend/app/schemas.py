@@ -223,6 +223,11 @@ class ProductCreate(SchemaBase):
         return self
 
 
+class ProductImageIn(SchemaBase):
+    """Foto del artículo en base64 (JPG, PNG o WebP); el servidor la normaliza."""
+    data: str = Field(min_length=1, max_length=11_500_000)
+
+
 class ProductUpdate(SchemaBase):
     # PUT parcial: los campos omitidos conservan sus valores actuales.
     name: str | None = Field(default=None, max_length=240)
@@ -287,8 +292,9 @@ class ProductOut(ReadSchema):
     unit_value: Decimal | None = None
     value_currency: str = "PYG"
     active: bool
+    image_url: str | None = None
+    thumbnail_url: str | None = None
     total_stock: Decimal | None = None
-    stock_verified: bool = False
     source_count: int = 0
     search_aliases: list[str] = Field(default_factory=list)
     asset_count: int = 0
@@ -304,6 +310,7 @@ class AssetSummaryOut(ReadSchema):
     id: int
     product_id: int | None = None
     product_name: str | None = None
+    product_image_url: str | None = None
     product_brand: str | None = None
     product_model: str | None = None
     asset_code: str
@@ -439,9 +446,18 @@ class AssetRelationshipOut(ReadSchema):
     target_asset: AssetSummaryOut
 
 
+class AssetLocationChangeOut(SchemaBase):
+    from_location: str | None = None
+    to_location: str | None = None
+    note: str | None = None
+    created_by: str | None = None
+    created_at: datetime
+
+
 class AssetDetailOut(AssetOut):
     active_relationships: list[AssetRelationshipOut] = Field(default_factory=list)
     relationship_history: list[AssetRelationshipOut] = Field(default_factory=list)
+    location_history: list[AssetLocationChangeOut] = Field(default_factory=list)
 
 
 # ============================================================
@@ -698,6 +714,10 @@ class ProjectAssetAssignmentOut(ReadSchema):
     released_at: datetime | None = None
     note: str | None = None
     asset: AssetSummaryOut
+    # Valor con el que la unidad suma al proyecto (propio o del modelo).
+    unit_value: Decimal | None = None
+    value_currency: str | None = None
+    value_from_model: bool = False
 
 
 class ProjectProductAssignmentOut(ReadSchema):
@@ -720,3 +740,33 @@ class ProjectDetailOut(ProjectOut):
 # Resolver la referencia adelantada de ProductOut.assets.
 # AssetSummaryOut se declara más abajo en el archivo.
 ProductOut.model_rebuild()
+
+
+# ============================================================
+# VALOR DEL INVENTARIO
+# ============================================================
+
+
+class ValorCategoriaOut(SchemaBase):
+    nombre: str
+    total_value: Decimal
+    porcentaje: float
+    elementos: int
+
+
+class ValorMonedaOut(SchemaBase):
+    moneda: str
+    total_value: Decimal
+    articulos_value: Decimal
+    unidades_value: Decimal
+    categorias: list[ValorCategoriaOut]
+
+
+class SinValorOut(SchemaBase):
+    articulos: int
+    unidades: int
+
+
+class ValorInventarioOut(SchemaBase):
+    monedas: list[ValorMonedaOut]
+    sin_valor: SinValorOut

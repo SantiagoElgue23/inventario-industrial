@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -157,6 +158,12 @@ class Product(Base):
         String(3), default="PYG", nullable=False
     )
 
+    # Momento de la última foto cargada (vacío: sin foto). Sirve para saber si tiene foto
+    # sin leer la imagen y para que la dirección de la foto cambie cuando se reemplaza.
+    image_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
@@ -205,6 +212,30 @@ class Product(Base):
             "unit_value IS NULL OR unit_value >= 0",
             name="ck_product_unit_value_nonnegative",
         ),
+    )
+
+
+# ============================================================
+# FOTO DEL ARTÍCULO
+# ============================================================
+
+class ProductImage(Base):
+    """Foto normalizada del artículo (cuadrada, mismo tamaño y formato para todas).
+
+    Se guarda aparte del artículo para que los listados no carguen las imágenes.
+    """
+    __tablename__ = "product_images"
+
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    image: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    thumbnail: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("app_users.id", ondelete="SET NULL"), nullable=True
     )
 
 
@@ -421,6 +452,11 @@ class Asset(Base):
 
     project_assignments: Mapped[list["ProjectAsset"]] = relationship(
         back_populates="asset"
+    )
+
+    location_changes: Mapped[list["AssetLocationChange"]] = relationship(
+        order_by="(AssetLocationChange.created_at.desc(), AssetLocationChange.id.desc())",
+        viewonly=True,
     )
 
     __table_args__ = (
@@ -979,3 +1015,90 @@ class AppSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     user: Mapped[AppUser] = relationship(back_populates="sessions")
+
+
+# ============================================================
+# ASISTENTE CIRA
+# Cada conversación pertenece a una cuenta y guarda el historial completo
+# que se envía a la API de Claude (incluidos los bloques internos del modelo,
+# que deben reenviarse sin cambios). Los tokens permiten medir el costo real.
+# ============================================================
+
+class AssistantConversation(Base):
+    __tablename__ = "assistant_conversations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    messages: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    model: Mapped[str] = mapped_column(String(60), nullable=False)
+    # Versión de las instrucciones y herramientas de CIRA con la que empezó la conversación.
+    prompt_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+    user: Mapped[AppUser] = relationship()
+
+
+class AssistantProposal(Base):
+    """Cambios que CIRA propone en una conversación; solo se aplican si la persona los confirma."""
+
+    __tablename__ = "assistant_proposals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("assistant_conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Bloque de la conversación que la generó: permite mostrar la tarjeta al reabrirla.
+    tool_use_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    operations: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # pending / applied / cancelled / replaced
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'applied', 'cancelled', 'replaced')",
+            name="ck_assistant_proposals_status",
+        ),
+    )
+
+
+class AssetLocationChange(Base):
+    """Historial de ubicación de una unidad: alta, traslados, salidas a trabajos y devoluciones."""
+
+    __tablename__ = "asset_location_changes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), nullable=False, index=True)
+    from_location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"), nullable=True)
+    to_location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    created_by_id: Mapped[int | None] = audit_user_column()
+    created_by_user: Mapped["AppUser | None"] = relationship(foreign_keys=[created_by_id])
+    from_location: Mapped["Location | None"] = relationship(foreign_keys=[from_location_id])
+    to_location: Mapped["Location | None"] = relationship(foreign_keys=[to_location_id])
+
+    @property
+    def created_by(self) -> str | None:
+        return username_of(self.created_by_user)

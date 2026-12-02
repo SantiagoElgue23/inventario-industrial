@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '../../auth/useAuth';
 import type { Activo, ActivoPayload, Producto, Ubicacion } from '../../types/inventory';
+import LocationPicker from '../LocationPicker';
 
 type Props = {
   activo: Activo | null;
@@ -73,17 +74,11 @@ export default function AssetFormModal({
     }
   }
 
-  const locationLabel = (location: Ubicacion) =>
-    location.parent_name ? `${location.parent_name} / ${location.name}` : location.name;
-
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-3 sm:p-5">
       <section className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 shadow-2xl">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold">{activo ? 'Editar unidad' : 'Registrar unidad individual'}</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">El código interno se genera automáticamente y no puede modificarse.</p>
-          </div>
+          <h2 className="text-lg font-bold">{activo ? 'Editar unidad' : 'Registrar unidad individual'}</h2>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={20} /></button>
         </header>
 
@@ -96,7 +91,6 @@ export default function AssetFormModal({
                 <option key={p.id} value={p.id}>{p.name || `Artículo #${p.id}`} · {p.brand || 'Sin marca'} {p.model || ''}</option>
               ))}
             </select>
-            <span className="text-xs text-slate-500 dark:text-slate-400">El nombre, la categoría y el modelo se toman del artículo del catálogo. Si todavía no existe, crealo primero en Inventario y luego registrá sus unidades.</span>
           </label>
 
           {!productId && (
@@ -125,31 +119,33 @@ export default function AssetFormModal({
               <span className="font-medium">Fabricante</span>
               <input value={brand} onChange={(e) => setBrand(e.target.value)} className={inputClass} placeholder={selectedProduct?.brand || 'Opcional'} />
             </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium">Ubicación</span>
-              <select value={locationId} onChange={(e) => setLocationId(e.target.value)} className={inputClass}>
-                <option value="">Sin ubicación asignada</option>
-                {ubicaciones.map((u) => <option key={u.id} value={u.id}>{locationLabel(u)}</option>)}
-              </select>
-            </label>
-            {canViewPrices && <label className="space-y-1 text-sm">
-              <span className="font-medium">Valor estimado de esta unidad</span>
-              <input type="number" min="0" step="0.01" disabled={!canEditPrices} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} placeholder="Opcional" />
-            </label>}
+            <div className="space-y-1 text-sm">
+              <span className="block font-medium">Ubicación</span>
+              <LocationPicker
+                aria-label="Ubicación"
+                ubicaciones={ubicaciones}
+                noneLabel="Sin ubicación asignada"
+                value={locationId || 'none'}
+                onChange={(valor) => setLocationId(valor === 'none' ? '' : valor)}
+              />
+            </div>
+            {canViewPrices && <div className="space-y-1 text-sm sm:col-span-2">
+              <label htmlFor="asset-value" className="font-medium">Valor estimado de esta unidad</label>
+              <div className="flex gap-2">
+                <input id="asset-value" type="number" min="0" step="0.01" disabled={!canEditPrices} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} placeholder="Vacío: se usa el valor del modelo" />
+                <select aria-label="Moneda del valor de la unidad" value={currency} disabled={!canEditPrices} onChange={(e) => setCurrency(e.target.value)} className={inputClass.replace('w-full', 'w-40 shrink-0')}>
+                  {currency !== 'USD' && currency !== 'PYG' && <option value={currency}>{currency} (anterior)</option>}
+                  <option value="PYG">PYG · Guaraníes</option>
+                  <option value="USD">USD · Dólares</option>
+                </select>
+              </div>
+            </div>}
             <label className="space-y-1 text-sm">
               <span className="font-medium">Estado funcional</span>
               <select value={functional} onChange={(e) => setFunctional(e.target.value as ActivoPayload['functional_status'])} className={inputClass}>
                 <option value="unverified">Sin verificar</option><option value="functional">Operativo</option><option value="damaged">Averiado</option>
               </select>
             </label>
-            {canViewPrices && <label className="space-y-1 text-sm">
-              <span className="font-medium">Moneda</span>
-              <select value={currency} disabled={!canEditPrices} onChange={(e) => setCurrency(e.target.value)} className={inputClass}>
-                {currency !== 'USD' && currency !== 'PYG' && <option value={currency}>{currency} (anterior)</option>}
-                <option value="PYG">PYG · Guaraníes</option>
-                <option value="USD">USD · Dólares</option>
-              </select>
-            </label>}
             <label className="space-y-1 text-sm sm:col-span-2">
               <span className="font-medium">Observaciones</span>
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={inputClass} placeholder="Información adicional, condición, etc." />

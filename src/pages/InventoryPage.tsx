@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Archive, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Archive, Coins, FileSpreadsheet, LoaderCircle, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import InventoryTable from '../components/inventory/InventoryTable';
 import InventoryDetailDrawer from '../components/inventory/InventoryDetailDrawer';
 import ProductFormModal from '../components/inventory/ProductFormModal';
 import AssetFormModal from '../components/inventory/AssetFormModal';
 import AssetDetailDrawer from '../components/inventory/AssetDetailDrawer';
+import InventoryValueDrawer from '../components/inventory/InventoryValueDrawer';
 import StockMovementModal from '../components/inventory/StockMovementModal';
 import {
   archivarActivo,
@@ -23,6 +24,7 @@ import {
   obtenerUbicaciones,
   registrarMovimiento,
   obtenerResumenEnTrabajos,
+  descargarInventarioExcel,
 } from '../services/inventoryService';
 import { normalized, rankMatch } from '../utils/catalogSearch';
 import { useAuth } from '../auth/useAuth';
@@ -61,6 +63,8 @@ export default function InventoryPage() {
   const [movimiento, setMovimiento] = useState<Producto | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const [exportando, setExportando] = useState(false);
+  const [verValor, setVerValor] = useState(false);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -218,6 +222,17 @@ export default function InventoryPage() {
     await cargar();
   }
 
+  async function exportarExcel() {
+    setExportando(true);
+    try {
+      await descargarInventarioExcel();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo generar el Excel.');
+    } finally {
+      setExportando(false);
+    }
+  }
+
   const ubicacionLabel = (a: Activo) => a.location_name || 'Sin ubicación';
   const fmtMoney = (value: number | null, currency: string) =>
     value == null ? '—' : `${new Intl.NumberFormat('es-PY').format(value)} ${currency}`;
@@ -227,6 +242,8 @@ export default function InventoryPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Inventario general</h1>
         <div className="flex flex-wrap gap-2">
+          {canViewPrices && <button onClick={() => setVerValor(true)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"><Coins size={17} />Valor</button>}
+          <button onClick={() => void exportarExcel()} disabled={exportando} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60">{exportando ? <LoaderCircle size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />}Exportar a Excel</button>
           <button onClick={() => { setProductoInicialActivo(null); setFormularioActivo(null); }} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"><Plus size={17} />Nueva unidad</button>
           <button onClick={() => setFormularioProducto(null)} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 dark:bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"><Plus size={17} />Nuevo artículo</button>
         </div>
@@ -304,6 +321,12 @@ export default function InventoryPage() {
         onAddAsset={(p) => { setSeleccionado(null); setProductoInicialActivo(p.id); setFormularioActivo(null); }}
         onStock={(p) => { setSeleccionado(null); setMovimiento(p); }}
         onArchive={(p) => { if (canArchive) void archivarProductoSeleccionado(p); }}
+        onFotoCambiada={(p) => {
+          setSeleccionado(p);
+          setProductos((actuales) => actuales.map((actual) => (actual.id === p.id ? p : actual)));
+          // Las unidades de ese modelo muestran la misma foto.
+          setActivos((actuales) => actuales.map((a) => (a.product_id === p.id ? { ...a, product_image_url: p.image_url } : a)));
+        }}
       />
 
       <AssetDetailDrawer
@@ -337,6 +360,8 @@ export default function InventoryPage() {
           onSave={guardarActivo}
         />
       )}
+
+      {verValor && <InventoryValueDrawer onClose={() => setVerValor(false)} />}
 
       {movimiento && (
         <StockMovementModal
